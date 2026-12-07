@@ -2,7 +2,21 @@ plugins {
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
 
-version = project.mod_version
+// ---- Minecraft target selection -------------------------------------------------------------
+// ./gradlew build              -> 26.3 (default, see gradle.properties)
+// ./gradlew build -Pmc=26.2    -> 26.2
+// Constants such as InputConstants.MOUSE_BUTTON_LEFT differ between versions and are inlined
+// by javac, so each Minecraft version gets its own jar.
+def mcTarget = project.property('mc').toString()
+def versionFile = file("versions/${mcTarget}.properties")
+if (!versionFile.exists()) {
+    throw new GradleException("Unsupported Minecraft version '${mcTarget}'. Supported: " +
+            file('versions').list().findAll { it.endsWith('.properties') }.collect { it - '.properties' }.sort().join(', '))
+}
+def mcProps = new Properties()
+versionFile.withInputStream { mcProps.load(it) }
+
+version = "${project.mod_version}+${mcTarget}"
 group = project.maven_group
 base { archivesName = project.archives_base_name }
 
@@ -13,14 +27,15 @@ repositories {
 dependencies {
     // Minecraft 26.x ships unobfuscated: the game jar already uses Mojang's names,
     // so no `mappings` line is needed (or allowed).
-    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    minecraft "com.mojang:minecraft:${mcProps.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${mcProps.fabric_api_version}"
 }
 
 processResources {
-    inputs.property 'version', project.version
-    filesMatching('fabric.mod.json') { expand 'version': project.version }
+    def props = [version: project.version, minecraft_dependency: mcProps.minecraft_dependency]
+    inputs.properties props
+    filesMatching('fabric.mod.json') { expand props }
 }
 
 java {

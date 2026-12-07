@@ -1,27 +1,43 @@
-# Gemstone Profit Tracker (Fabric, Minecraft 26.3)
+# Gemstone Profit Tracker (Fabric, Minecraft 26.2 / 26.3)
 
 A client-side Fabric mod for Hypixel SkyBlock. It tracks **Fine** and **Flawless** Bazaar prices for
 **Amber, Sapphire, Jade and Amethyst** using the Coflnet API, and tells you which gemstone is most
 profitable to mine. It also tells you whether to sell Fine gemstones directly or craft 80 of them into
 a Flawless gemstone first.
 
-| | |
-|---|---|
-| Minecraft | 26.3 (unobfuscated: Mojang names, so there is no mappings line) |
-| Java | 25 |
-| Fabric Loader | 0.20.1 |
-| Fabric API | 0.169.0+26.3 |
-| Loom | 1.19.7 (`net.fabricmc.fabric-loom`) |
-| Gradle | 9.9.3 (wrapper included) |
+| | 26.3 | 26.2 |
+|---|---|---|
+| Fabric API | 0.169.0+26.3 | 0.161.1+26.2 |
+| Fabric Loader | 0.20.1 | 0.20.1 |
+| Java | 25 | 25 |
+
+Minecraft 26.x is unobfuscated (it already uses Mojang's names), so there is no mappings line. The build
+uses Loom 1.19.7 (`net.fabricmc.fabric-loom`) and Gradle 9.9.3 (wrapper included).
+
+## Download
+
+Prebuilt jars are on the [Releases page](https://github.com/bunnylover34/gemstone-profits-tracker/releases).
+Download the jar that matches your Minecraft version and put it in `.minecraft/mods` together with the
+matching Fabric API.
 
 ## Build
 
 ```bash
-./gradlew build
+./gradlew build            # Minecraft 26.3 (default)
 ```
 
-The jar is written to `build/libs/gemstone-tracker-1.0.0.jar`. Put it in `.minecraft/mods` together
-with Fabric API.
+```bash
+./gradlew build -Pmc=26.2  # Minecraft 26.2
+```
+
+```bash
+./build-all.sh             # both, into dist/
+```
+
+Each build writes `build/libs/gemstone-tracker-1.0.0+<mc>.jar`. The settings for each version are in
+`versions/<mc>.properties`. Each version needs its own jar because some constants differ between them.
+For example, 26.2 numbers mouse buttons left = 0 and right = 1, while 26.3 uses left = 1 and
+right = 3. Java copies these values into the compiled classes.
 
 ## Features
 
