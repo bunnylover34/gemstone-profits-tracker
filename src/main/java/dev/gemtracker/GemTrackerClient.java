@@ -1,0 +1,86 @@
+package dev.gemtracker;
+
+import dev.gemtracker.command.GemCommands;
+import dev.gemtracker.config.GemTrackerConfig;
+import dev.gemtracker.data.PriceFetcher;
+import dev.gemtracker.hud.GemHud;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public final class GemTrackerClient implements ClientModInitializer {
+    public static final String MOD_ID = "gemtracker";
+    public static final Logger LOGGER = LoggerFactory.getLogger("GemTracker");
+
+    private static GemTrackerConfig config;
+    private static final PriceFetcher PRICES = new PriceFetcher();
+    private static volatile Screen pendingScreen;
+
+    @Override
+    public void onInitializeClient() {
+        config = GemTrackerConfig.load();
+
+        // Draw just below the chat layer: above the vanilla HUD, but open chat stays readable.
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
+                Identifier.fromNamespaceAndPath(MOD_ID, "gem_profit_tracker"), GemHud::extractRenderState);
+
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, buildContext) -> GemCommands.register(dispatcher));
+
+        // A command runs while the chat screen is still open; open our screen on the next tick
+        // so the closing chat screen doesn't immediately replace it.
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            Screen s = pendingScreen;
+            if (s != null) {
+                pendingScreen = null;
+                mc.gui.setScreen(s);
+            }
+        });
+
+        ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
+            config.save();
+            PRICES.shutdown();
+        });
+
+        PRICES.start(); // fetch now, then every 60 minutes
+    }
+
+    public static GemTrackerConfig config() {
+        return config;
+    }
+
+    public static PriceFetcher prices() {
+        return PRICES;
+    }
+
+    public static void openScreenNextTick(Screen screen) {
+        pendingScreen = screen;
+    }
+
+    /** Manual refresh; optionally reports the result in chat. */
+    public static void refresh(boolean notify) {
+        boolean queued = PRICES.refreshNow(notify ? GemTrackerClient::chatFromAnyThread : null);
+        if (notify) {
+            chatFromAnyThread(queued ? "Refreshing gemstone prices…" : "A refresh is already running.");
+        }
+    }
+
+    private static void chatFromAnyThread(String message) {
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (mc.player != null) {
+                mc.player.sendSystemMessage(GemCommands.prefix()
+                        .append(Component.literal(message).withStyle(ChatFormatting.GRAY)));
+            }
+        });
+    }
+}

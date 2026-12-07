@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "gemtracker",
+  "version": "${version}",
+  "name": "Gemstone Profit Tracker",
+  "description": "Tracks Fine & Flawless Amber, Sapphire, Jade and Amethyst Bazaar prices via the Coflnet API and shows which gemstone is most profitable to mine.",
+  "authors": ["You"],
+  "license": "MIT",
+  "icon": "assets/gemtracker/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.gemtracker.GemTrackerClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
