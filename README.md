@@ -75,6 +75,10 @@ right = 3. Java copies these values into the compiled classes.
   With a free Gemini API key, Gemini also gets the 90-day and 7-day history, the perks, the election
   and the calendar. It can search the web for patch notes and news, then explains the likely
   **reason for the peak**, says **when to sell** if not now, and links its sources.
+- **Shows up only in your inventory** by default: press E and the comparison appears on top of the
+  inventory, then disappears when you close it. Change this with the **Show** button in `/tracker` or
+  `/tracker show <inventory|menus|always>`. `menus` also covers chests and SkyBlock menus such as the
+  Bazaar, and `always` makes it a normal on-screen HUD.
 - **Windowed scaling:** the HUD position is stored as a fraction (0.0-1.0) of the GUI-scaled window, so it
   stays in the same place at any GUI scale or window size.
 
@@ -88,6 +92,7 @@ right = 3. Java copies these values into the compiled classes.
 | `/tracker` | Opens the HUD editor |
 | `/tracker refresh` | Fetches all prices now |
 | `/tracker toggle` | Shows or hides the HUD |
+| `/tracker show <inventory\|menus\|always>` | Where the HUD appears (default: only in your inventory) |
 | `/tracker category <gems\|metals>` | Switches between MF Gems and Dwarven Metals |
 | `/tracker split <0-100>` | Hybrid split: % converted to the upper tier (default 50) |
 | `/tracker tax <percent>` | Sets the Bazaar tax (default 1.25) |
@@ -107,7 +112,7 @@ a guarantee.
 
 ```json
 {
-  "enabled": true,
+  "enabled": true, "visibility": "INVENTORY",
   "hudX": 0.01, "hudY": 0.25, "scale": 1.0,
   "category": "MF_GEMS", "basis": "LOW", "hybridSplit": 50,
   "priceMode": "INSTA_SELL",

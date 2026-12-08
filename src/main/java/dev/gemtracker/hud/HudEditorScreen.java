@@ -75,6 +75,8 @@ public final class HudEditorScreen extends Screen {
         toggle(left + 3 * step, row2, () -> GemTrackerClient.prices().isFetching() ? "Refreshing…" : "Refresh",
                 () -> GemTrackerClient.refresh(true));
 
+        toggle(left + step, row3, () -> cfg.visibility.buttonLabel,
+                () -> cfg.visibility = cfg.visibility.next());
         toggle(left + 2 * step, row3, () -> "Reset",
                 () -> {
                     cfg.hudX = 0.01;

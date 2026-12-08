@@ -6,6 +6,7 @@ import dev.gemtracker.GemTrackerClient;
 import dev.gemtracker.data.Basis;
 import dev.gemtracker.data.BazaarPrice.PriceMode;
 import dev.gemtracker.data.Category;
+import dev.gemtracker.hud.Visibility;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
@@ -24,6 +25,9 @@ public final class GemTrackerConfig {
     public static final float MAX_SCALE = 3.0f;
 
     public boolean enabled = true;
+
+    /** Where the HUD shows up: only in your inventory (default), in any menu, or always. */
+    public Visibility visibility = Visibility.INVENTORY;
 
     /**
      * Top-left corner of the HUD as a fraction (0.0–1.0) of the GUI-scaled window size, so the
@@ -86,6 +90,7 @@ public final class GemTrackerConfig {
         hudY = clamp01(hudY);
         if (!(scale >= MIN_SCALE && scale <= MAX_SCALE)) scale = Math.clamp(Float.isNaN(scale) ? 1f : scale, MIN_SCALE, MAX_SCALE);
         if (category == null) category = Category.MF_GEMS;
+        if (visibility == null) visibility = Visibility.INVENTORY;
         if (basis == null) basis = Basis.LOW;
         hybridSplit = Math.clamp(hybridSplit, 0, 100);
         if (priceMode == null) priceMode = PriceMode.INSTA_SELL;

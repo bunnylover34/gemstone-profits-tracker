@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -35,6 +36,14 @@ public final class GemTrackerClient implements ClientModInitializer {
         // Draw just below the chat layer: above the vanilla HUD, but open chat stays readable.
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
                 Identifier.fromNamespaceAndPath(MOD_ID, "gem_profit_tracker"), GemHud::extractRenderState);
+
+        // Inventory / menu mode: draw on top of the screen after it has drawn itself (slots, items).
+        // Registered for every screen; drawOverScreen checks the current visibility setting each frame.
+        ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
+            if (screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) {
+                ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, delta) -> GemHud.drawOverScreen(g));
+            }
+        });
 
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, buildContext) -> {
             GemCommands.register(dispatcher);

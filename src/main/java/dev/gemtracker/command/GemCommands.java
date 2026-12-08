@@ -27,6 +27,7 @@ import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
  *   <li>{@code /tracker} – open the HUD editor</li>
  *   <li>{@code /tracker refresh} – re-fetch every price now</li>
  *   <li>{@code /tracker toggle} – show / hide the HUD</li>
+ *   <li>{@code /tracker show <inventory|menus|always>} – where the HUD appears (default: inventory)</li>
  *   <li>{@code /tracker category <gems|metals>} – switch MF Gems / Dwarven Metals</li>
  *   <li>{@code /tracker split <0-100>} – hybrid split: % converted to the upper tier (default 50)</li>
  *   <li>{@code /tracker tax <percent>} – set the Bazaar tax (default 1.25)</li>
@@ -55,6 +56,10 @@ public final class GemCommands {
                             .withStyle(cfg.enabled ? ChatFormatting.GREEN : ChatFormatting.RED)));
                     return 1;
                 }))
+                .then(literal("show")
+                        .then(literal("inventory").executes(ctx -> setVisibility(ctx.getSource(), dev.gemtracker.hud.Visibility.INVENTORY)))
+                        .then(literal("menus").executes(ctx -> setVisibility(ctx.getSource(), dev.gemtracker.hud.Visibility.MENUS)))
+                        .then(literal("always").executes(ctx -> setVisibility(ctx.getSource(), dev.gemtracker.hud.Visibility.ALWAYS))))
                 .then(literal("category")
                         .then(literal("gems").executes(ctx -> setCategory(ctx.getSource(), Category.MF_GEMS)))
                         .then(literal("metals").executes(ctx -> setCategory(ctx.getSource(), Category.DWARVEN_METALS))))
@@ -95,6 +100,19 @@ public final class GemCommands {
         cfg.category = category;
         cfg.save();
         src.sendFeedback(prefix().append(Component.literal("Showing " + category.title + ".").withStyle(ChatFormatting.GRAY)));
+        return 1;
+    }
+
+    private static int setVisibility(FabricClientCommandSource src, dev.gemtracker.hud.Visibility v) {
+        GemTrackerConfig cfg = GemTrackerClient.config();
+        cfg.visibility = v;
+        cfg.save();
+        String where = switch (v) {
+            case INVENTORY -> "only while your inventory is open";
+            case MENUS -> "in your inventory and any menu (Bazaar, chests…)";
+            case ALWAYS -> "all the time";
+        };
+        src.sendFeedback(prefix().append(Component.literal("HUD now shows " + where + ".").withStyle(ChatFormatting.GRAY)));
         return 1;
     }
 

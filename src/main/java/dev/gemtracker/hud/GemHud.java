@@ -64,8 +64,19 @@ public final class GemHud {
         Minecraft mc = Minecraft.getInstance();
         GemTrackerConfig cfg = GemTrackerClient.config();
         if (!cfg.enabled) return; // F1 is handled for us: Fabric HUD layers render inside the vanilla HUD pass
+        if (cfg.visibility != Visibility.ALWAYS) return; // drawn over the inventory/menu instead, see drawOverScreen
         if (mc.gui.screen() instanceof HudEditorScreen) return; // the editor draws its own preview
 
+        Layout layout = layout(mc.font, cfg, GemTrackerClient.prices());
+        int[] pos = screenPosition(cfg, layout, g.guiWidth(), g.guiHeight());
+        draw(g, mc.font, layout, pos[0], pos[1], cfg.scale);
+    }
+
+    /** Draws the HUD on top of an open inventory or menu (registered per screen by the client entrypoint). */
+    public static void drawOverScreen(GuiGraphicsExtractor g) {
+        Minecraft mc = Minecraft.getInstance();
+        GemTrackerConfig cfg = GemTrackerClient.config();
+        if (!cfg.enabled || !cfg.visibility.showsOn(mc.gui.screen())) return;
         Layout layout = layout(mc.font, cfg, GemTrackerClient.prices());
         int[] pos = screenPosition(cfg, layout, g.guiWidth(), g.guiHeight());
         draw(g, mc.font, layout, pos[0], pos[1], cfg.scale);
