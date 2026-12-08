@@ -4,13 +4,14 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.gemtracker.GemTrackerClient;
 import dev.gemtracker.config.GemTrackerConfig;
 import dev.gemtracker.data.BazaarPrice.PriceMode;
-import dev.gemtracker.data.Gemstone.Tier;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Supplier;
 
 /**
@@ -26,6 +27,10 @@ public final class HudEditorScreen extends Screen {
 
     private final GemTrackerConfig cfg = GemTrackerClient.config();
 
+    private record LabelBinding(Button button, Supplier<String> label) {
+    }
+
+    private final List<LabelBinding> labels = new ArrayList<>();
     private int buttonW = BUTTON_W;
     private boolean dragging;
     private double dragOffsetX;
@@ -35,50 +40,66 @@ public final class HudEditorScreen extends Screen {
     private int hudX, hudY, hudW, hudH;
 
     public HudEditorScreen() {
-        super(Component.literal("Gemstone Tracker Editor"));
+        super(Component.literal("Price Comparison Editor"));
     }
 
     @Override
     protected void init() {
+        labels.clear();
         int cols = 4;
         // Shrink buttons to fit narrow GUI-scaled screens (e.g. 1680x1050 at GUI scale 4 = 420 px wide).
         buttonW = Math.min(BUTTON_W, (this.width - 8 - (cols - 1) * GAP) / cols);
         int totalW = cols * buttonW + (cols - 1) * GAP;
         int left = (this.width - totalW) / 2;
-        int row2 = this.height - BUTTON_H - 6;
+        int row3 = this.height - BUTTON_H - 6;
+        int row2 = row3 - BUTTON_H - GAP;
         int row1 = row2 - BUTTON_H - GAP;
         int step = buttonW + GAP;
 
-        toggle(left, row1, () -> "Tier: " + cfg.displayTier.displayName,
-                () -> cfg.displayTier = cfg.displayTier == Tier.FINE ? Tier.FLAWLESS : Tier.FINE);
-        toggle(left + step, row1, () -> cfg.priceMode.displayName,
+        toggle(left, row1, () -> cfg.category.title,
+                () -> cfg.category = cfg.category.next());
+        toggle(left + step, row1, () -> cfg.basis.shortLabel(cfg.category, cfg.hybridSplit),
+                () -> cfg.basis = cfg.basis.next());
+        toggle(left + 2 * step, row1, () -> cfg.priceMode.displayName,
                 () -> cfg.priceMode = cfg.priceMode == PriceMode.INSTA_SELL ? PriceMode.SELL_OFFER : PriceMode.INSTA_SELL);
-        toggle(left + 2 * step, row1, () -> cfg.compact ? "Compact" : "Detailed",
+        toggle(left + 3 * step, row1, () -> cfg.compact ? "Compact" : "Detailed",
                 () -> cfg.compact = !cfg.compact);
-        toggle(left + 3 * step, row1, () -> cfg.shortNumbers ? "Numbers: 1.2k" : "Numbers: 1,234",
-                () -> cfg.shortNumbers = !cfg.shortNumbers);
 
-        toggle(left, row2, () -> "Decimals: " + cfg.decimals,
+        // Split = share of lower-tier units converted to the upper tier. Click: +10 (wraps 100 -> 0).
+        toggle(left, row2, () -> "Split: " + cfg.hybridSplit + "%",
+                () -> cfg.hybridSplit = cfg.hybridSplit >= 100 ? 0 : Math.min(100, (cfg.hybridSplit / 10 + 1) * 10));
+        toggle(left + step, row2, () -> cfg.shortNumbers ? "Numbers: 1.2k" : "Numbers: 1,234",
+                () -> cfg.shortNumbers = !cfg.shortNumbers);
+        toggle(left + 2 * step, row2, () -> "Decimals: " + cfg.decimals,
                 () -> cfg.decimals = (cfg.decimals + 1) % 3);
-        toggle(left + step, row2, () -> GemTrackerClient.prices().isFetching() ? "Refreshing…" : "Refresh",
+        toggle(left + 3 * step, row2, () -> GemTrackerClient.prices().isFetching() ? "Refreshing…" : "Refresh",
                 () -> GemTrackerClient.refresh(true));
-        toggle(left + 2 * step, row2, () -> "Reset",
+
+        toggle(left + 2 * step, row3, () -> "Reset",
                 () -> {
                     cfg.hudX = 0.01;
                     cfg.hudY = 0.25;
                     cfg.scale = 1.0f;
                 });
         addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose())
-                .bounds(left + 3 * step, row2, buttonW, BUTTON_H)
+                .bounds(left + 3 * step, row3, buttonW, BUTTON_H)
                 .build());
     }
 
-    /** A button whose label is re-evaluated after each click. */
+    /** A button whose label is re-evaluated after every click (one click can change other buttons' labels). */
     private void toggle(int x, int y, Supplier<String> label, Runnable action) {
-        addRenderableWidget(Button.builder(Component.literal(label.get()), b -> {
+        Button button = Button.builder(Component.literal(label.get()), b -> {
             action.run();
-            b.setMessage(Component.literal(label.get()));
-        }).bounds(x, y, buttonW, BUTTON_H).build());
+            refreshLabels();
+        }).bounds(x, y, buttonW, BUTTON_H).build();
+        labels.add(new LabelBinding(button, label));
+        addRenderableWidget(button);
+    }
+
+    private void refreshLabels() {
+        for (LabelBinding binding : labels) {
+            binding.button().setMessage(Component.literal(binding.label().get()));
+        }
     }
 
     // ---------------------------------------------------------------------------------------------

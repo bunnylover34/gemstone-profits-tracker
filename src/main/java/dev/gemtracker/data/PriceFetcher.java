@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
- * Fetches all 8 gemstone snapshots from Coflnet on a single background thread.
+ * Fetches every tracked snapshot (6 items × 2 tiers = 12) from Coflnet on a single background thread.
  *
  * <p>All requests (scheduled and manual) run on one single-threaded executor, so they are strictly
  * sequential and never overlap. A sliding-window limiter keeps us well under Coflnet's
@@ -79,8 +79,8 @@ public final class PriceFetcher {
         return fetching.get();
     }
 
-    public BazaarPrice get(Gemstone gem, Gemstone.Tier tier) {
-        return prices.get(gem.tag(tier));
+    public BazaarPrice get(Commodity item, Tier tier) {
+        return prices.get(item.tag(tier));
     }
 
     public Map<String, BazaarPrice> snapshot() {
@@ -108,29 +108,29 @@ public final class PriceFetcher {
         int total = 0;
         String error = null;
         try {
-            for (Gemstone gem : Gemstone.values()) {
-                for (Gemstone.Tier tier : Gemstone.Tier.values()) {
+            for (Commodity item : Commodity.values()) {
+                for (Tier tier : Tier.values()) {
                     total++;
-                    String tag = gem.tag(tier);
+                    String tag = item.tag(tier);
                     try {
                         BazaarPrice price = fetchOne(tag);
                         prices.put(tag, price); // publish progressively so the HUD fills in quickly
                         ok++;
                     } catch (Exception e) {
                         error = tag + ": " + e.getMessage();
-                        GemTrackerClient.LOGGER.warn("[Gem Comparison] Failed to fetch {}", tag, e);
+                        GemTrackerClient.LOGGER.warn("[Price Comparison] Failed to fetch {}", tag, e);
                     }
                 }
             }
             if (ok > 0) lastSuccess = Instant.now();
             lastError = error;
-            GemTrackerClient.LOGGER.info("[Gem Comparison] Fetched {}/{} bazaar snapshots", ok, total);
+            GemTrackerClient.LOGGER.info("[Price Comparison] Fetched {}/{} bazaar snapshots", ok, total);
         } finally {
             fetching.set(false);
         }
         if (onDone != null) {
             onDone.accept(ok == total
-                    ? "Updated " + ok + "/" + total + " gemstone prices."
+                    ? "Updated " + ok + "/" + total + " prices."
                     : "Updated " + ok + "/" + total + " prices. Last error: " + error);
         }
     }
@@ -142,7 +142,7 @@ public final class PriceFetcher {
             HttpRequest request = HttpRequest.newBuilder(URI.create(ENDPOINT.formatted(tag)))
                     .timeout(Duration.ofSeconds(15))
                     .header("Accept", "application/json")
-                    .header("User-Agent", "GemstoneProfitTracker/1.0 (Fabric mod)")
+                    .header("User-Agent", "MiningPriceComparison/1.1 (Fabric mod)")
                     .GET()
                     .build();
             try {

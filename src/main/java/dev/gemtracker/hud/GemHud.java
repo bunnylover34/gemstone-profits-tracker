@@ -3,8 +3,9 @@ package dev.gemtracker.hud;
 import dev.gemtracker.GemTrackerClient;
 import dev.gemtracker.config.GemTrackerConfig;
 import dev.gemtracker.data.BazaarPrice.PriceMode;
-import dev.gemtracker.data.Gemstone;
-import dev.gemtracker.data.Gemstone.Tier;
+import dev.gemtracker.data.Basis;
+import dev.gemtracker.data.Category;
+import dev.gemtracker.data.Commodity;
 import dev.gemtracker.data.NumberFormatter;
 import dev.gemtracker.data.PriceFetcher;
 import dev.gemtracker.data.ProfitCalculator;
@@ -90,34 +91,39 @@ public final class GemHud {
 
     public static Layout layout(Font font, GemTrackerConfig cfg, PriceFetcher prices) {
         List<Line> lines = new ArrayList<>();
-        Tier tier = cfg.displayTier;
+        Category category = cfg.category;
+        Basis basis = cfg.basis;
         PriceMode mode = cfg.priceMode;
-        Tier otherTier = tier == Tier.FINE ? Tier.FLAWLESS : Tier.FINE;
+        int split = cfg.hybridSplit;
         PriceMode otherMode = mode == PriceMode.INSTA_SELL ? PriceMode.SELL_OFFER : PriceMode.INSTA_SELL;
 
-        lines.add(new Line(null, text("Gemstone Profit Comparison", TITLE).withStyle(s -> s.withBold(true)), null, 0));
+        lines.add(new Line(null, text(category.title + " Price Comparison", TITLE).withStyle(s -> s.withBold(true)), null, 0));
         lines.add(new Line(null,
-                text("Tier ", LABEL).append(bracket(tier == Tier.FLAWLESS ? "Flawless ÷80" : "Fine"))
+                text("Basis ", LABEL).append(bracket(basis.label(category, split)))
                         .append(text("  Price ", LABEL)).append(bracket(mode.displayName)),
                 null, 0));
 
-        ProfitCalculator.Ranking ranking = ProfitCalculator.rank(prices, tier, mode, cfg.taxPercent);
+        ProfitCalculator.Ranking ranking = ProfitCalculator.rank(prices, category, basis, mode, cfg.taxPercent, split);
         ProfitCalculator.Entry best = ranking.best();
         int rank = 1;
         for (ProfitCalculator.Entry entry : ranking.entries()) {
-            Gemstone gem = entry.gem();
-            boolean isBest = best != null && best.gem() == gem;
-            MutableComponent name = text(rank + ". ", DIM).append(text(gem.displayName, gem.argb));
-            Component value = text(NumberFormatter.coins(entry.netPerFine(), cfg), isBest ? GOOD : VALUE);
-            lines.add(new Line(gem.icon(), name, value, 0));
+            Commodity item = entry.item();
+            boolean isBest = best != null && best.item() == item;
+            MutableComponent name = text(rank + ". ", DIM).append(text(item.displayName, item.argb));
+            Component value = text(NumberFormatter.coins(entry.netPerLow(), cfg), isBest ? GOOD : VALUE);
+            lines.add(new Line(item.icon(), name, value, 0));
 
             if (!cfg.compact) {
-                double otherModeValue = ProfitCalculator.netPerFine(prices, gem, tier, otherMode, cfg.taxPercent);
-                double otherTierValue = ProfitCalculator.netPerFine(prices, gem, otherTier, mode, cfg.taxPercent);
+                // Other price mode for the current basis, then the other two bases at the current price mode.
+                double otherModeValue = ProfitCalculator.netPerLow(prices, item, basis, otherMode, cfg.taxPercent, split);
                 MutableComponent detail = text(otherMode == PriceMode.SELL_OFFER ? "Offer " : "Insta ", DIM)
-                        .append(text(NumberFormatter.coins(otherModeValue, cfg), LABEL))
-                        .append(text(otherTier == Tier.FLAWLESS ? "  Flawless/80 " : "  Fine ", DIM))
-                        .append(text(NumberFormatter.coins(otherTierValue, cfg), LABEL));
+                        .append(text(NumberFormatter.coins(otherModeValue, cfg), LABEL));
+                for (Basis other : Basis.values()) {
+                    if (other == basis) continue;
+                    double v = ProfitCalculator.netPerLow(prices, item, other, mode, cfg.taxPercent, split);
+                    detail.append(text("  " + other.shortLabel(category, split) + " ", DIM))
+                            .append(text(NumberFormatter.coins(v, cfg), LABEL));
+                }
                 lines.add(new Line(null, detail, null, ICON_SIZE + ICON_GAP));
             }
             rank++;
@@ -125,7 +131,7 @@ public final class GemHud {
 
         if (best != null && !Double.isNaN(ranking.leadCoins())) {
             lines.add(new Line(null,
-                    text("Best: ", TITLE).append(text(best.gem().displayName, best.gem().argb)),
+                    text("Best: ", TITLE).append(text(best.item().displayName, best.item().argb)),
                     text(NumberFormatter.signedCoins(ranking.leadCoins(), cfg), GOOD)
                             .append(text(" (" + NumberFormatter.percent(ranking.leadPercent()) + ")", GOOD)),
                     0));
@@ -154,7 +160,7 @@ public final class GemHud {
             c = text("Updated " + ago(last), DIM);
             if (prices.isFetching()) c.append(text(" (refreshing…)", DIM));
         }
-        if (!cfg.compact) c.append(text(" · per Fine, -" + trimTax(cfg.taxPercent) + "% tax", DIM));
+        if (!cfg.compact) c.append(text(" · per " + cfg.category.lowName + ", -" + trimTax(cfg.taxPercent) + "% tax", DIM));
         return c;
     }
 

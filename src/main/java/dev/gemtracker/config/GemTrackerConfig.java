@@ -3,8 +3,9 @@ package dev.gemtracker.config;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import dev.gemtracker.GemTrackerClient;
+import dev.gemtracker.data.Basis;
 import dev.gemtracker.data.BazaarPrice.PriceMode;
-import dev.gemtracker.data.Gemstone.Tier;
+import dev.gemtracker.data.Category;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
@@ -32,7 +33,12 @@ public final class GemTrackerConfig {
     public double hudY = 0.25;
     public float scale = 1.0f;
 
-    public Tier displayTier = Tier.FINE;
+    public Category category = Category.MF_GEMS;
+    public Basis basis = Basis.LOW;
+
+    /** Hybrid basis: percentage of lower-tier units converted to the upper tier (rest sold as-is). 0–100. */
+    public int hybridSplit = 50;
+
     public PriceMode priceMode = PriceMode.INSTA_SELL;
     public boolean compact = false;
 
@@ -53,7 +59,7 @@ public final class GemTrackerConfig {
                     return cfg;
                 }
             } catch (Exception e) {
-                GemTrackerClient.LOGGER.error("[Gem Comparison] Could not read {}, using defaults", PATH, e);
+                GemTrackerClient.LOGGER.error("[Price Comparison] Could not read {}, using defaults", PATH, e);
             }
         }
         GemTrackerConfig cfg = new GemTrackerConfig();
@@ -71,7 +77,7 @@ public final class GemTrackerConfig {
             }
             Files.move(tmp, PATH, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
-            GemTrackerClient.LOGGER.error("[Gem Comparison] Could not save {}", PATH, e);
+            GemTrackerClient.LOGGER.error("[Price Comparison] Could not save {}", PATH, e);
         }
     }
 
@@ -79,7 +85,9 @@ public final class GemTrackerConfig {
         hudX = clamp01(hudX);
         hudY = clamp01(hudY);
         if (!(scale >= MIN_SCALE && scale <= MAX_SCALE)) scale = Math.clamp(Float.isNaN(scale) ? 1f : scale, MIN_SCALE, MAX_SCALE);
-        if (displayTier == null) displayTier = Tier.FINE;
+        if (category == null) category = Category.MF_GEMS;
+        if (basis == null) basis = Basis.LOW;
+        hybridSplit = Math.clamp(hybridSplit, 0, 100);
         if (priceMode == null) priceMode = PriceMode.INSTA_SELL;
         decimals = Math.clamp(decimals, 0, 2);
         if (!(taxPercent >= 0 && taxPercent < 100)) taxPercent = 1.25;
