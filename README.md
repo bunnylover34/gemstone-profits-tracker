@@ -72,7 +72,7 @@ right = 3. Java copies these values into the compiled classes.
     the next mayor takes office, and who is leading the election (hover for perks and upcoming events)
   - a quick SELL NOW / HOLD / SELL LATER read based on those numbers
 
-  With a free Gemini API key, Gemini also gets the 90-day and 7-day history, the perks, the election
+  With a Claude (or free Gemini) API key, the AI also gets the 90-day and 7-day history, the perks, the election
   and the calendar. It can search the web for patch notes and news, then explains the likely
   **reason for the peak**, says **when to sell** if not now, and links its sources.
 - **Shows up only in your inventory** by default: press E and the comparison appears on top of the
@@ -98,14 +98,17 @@ right = 3. Java copies these values into the compiled classes.
 | `/tracker tax <percent>` | Sets the Bazaar tax (default 1.25) |
 | `/compare [gems\|metals]` | Prints the lower vs. upper tier breakdown in chat |
 | `/suggest <item>` | Price stats, peak, mayor and events, and a sell/hold verdict |
-| `/api <key>` | Saves a free Gemini API key (get one at [aistudio.google.com/apikey](https://aistudio.google.com/apikey)) |
-| `/api status` / `/api clear` | Shows the masked key and settings / removes the key |
-| `/api model <name>` | Gemini model (default `gemini-flash-latest`) |
-| `/api search <on\|off>` | Lets Gemini use Google Search grounding (default on; falls back automatically) |
+| `/api claude <key>` | Saves an Anthropic API key from [console.anthropic.com](https://console.anthropic.com/settings/keys) (billed per use, a few cents per `/suggest`) |
+| `/api gemini <key>` | Saves a free Gemini key from [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
+| `/api <key>` | Same, picking the provider from the key's prefix (`sk-ant-` or `AIza`) |
+| `/api use <claude\|gemini>` | Chooses which one answers (Claude is the default if it has a key) |
+| `/api status` / `/api clear [claude\|gemini]` | Shows masked keys and settings / removes keys |
+| `/api model <name>` | Model for the provider in use (defaults `claude-sonnet-5-5` and `gemini-flash-latest`) |
+| `/api search <on\|off>` | Lets the AI search the web (default on; falls back automatically if refused) |
 
 **About the API key:** `/api` is a client command, so the key never goes to the server you're on. It
-is stored only in `config/gemtracker-ai.json`, kept apart from the main config so you can share
-`gemtracker.json` safely, and chat only ever shows it masked. Gemini's answer is an AI estimate, not
+is stored only in `config/gemtracker-ai.json` (both providers' keys), kept apart from the main config so you can share
+`gemtracker.json` safely, and chat only ever shows it masked. The AI's answer is an AI estimate, not
 a guarantee.
 
 ### Config: `config/gemtracker.json`
@@ -139,7 +142,8 @@ dev.gemtracker
 ├── suggest/PriceHistory    Coflnet 7-day (2h) + 90-day (daily) history, averages, peaks
 ├── suggest/ElectionInfo    Hypixel mayor / minister / election, mining-perk detection
 ├── suggest/SkyblockCalendar SkyBlock date maths: mayor change, festivals
-├── suggest/GeminiClient    Gemini generateContent with optional Google Search grounding
+├── suggest/AiClient        provider interface; ClaudeClient (Messages API) and GeminiClient
+│                           both support optional web search with automatic fallback
 ├── suggest/SuggestionService the /suggest pipeline, quick read, prompt, answer parsing
 ├── command/GemCommands     /tracker, /compare
 └── command/SuggestCommands /suggest, /api

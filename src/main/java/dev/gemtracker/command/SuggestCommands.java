@@ -11,7 +11,7 @@ import dev.gemtracker.data.NumberFormatter;
 import dev.gemtracker.data.Tier;
 import dev.gemtracker.suggest.AiSettings;
 import dev.gemtracker.suggest.ElectionInfo;
-import dev.gemtracker.suggest.GeminiClient;
+import dev.gemtracker.suggest.AiClient;
 import dev.gemtracker.suggest.PriceHistory;
 import dev.gemtracker.suggest.SkyblockCalendar;
 import dev.gemtracker.suggest.SuggestItems;
@@ -39,9 +39,9 @@ import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
 /**
  * <ul>
- *   <li>{@code /suggest <item>} – sell or hold? Recent averages, peak, events and (with a key) a Gemini verdict</li>
- *   <li>{@code /api <key>} – store a free Gemini API key (client-side only, never sent to the server)</li>
- *   <li>{@code /api status | clear | model <name> | search <on|off>}</li>
+ *   <li>{@code /suggest <item>} – sell or hold? Recent averages, peak, events and (with a key) a Claude or Gemini verdict</li>
+ *   <li>{@code /api claude <key>} / {@code /api gemini <key>} – store an API key (client-side only, never sent to the server)</li>
+ *   <li>{@code /api use <claude|gemini> | status | clear | model <name> | search <on|off>}</li>
  * </ul>
  */
 public final class SuggestCommands {
@@ -75,37 +75,41 @@ public final class SuggestCommands {
         dispatcher.register(literal("api")
                 .executes(ctx -> status(ctx.getSource()))
                 .then(literal("status").executes(ctx -> status(ctx.getSource())))
-                .then(literal("clear").executes(ctx -> {
-                    ai.apiKey = "";
-                    ai.save();
-                    ctx.getSource().sendFeedback(GemCommands.prefix().append(gray("Gemini API key removed.")));
-                    return 1;
-                }))
+                .then(literal("claude").then(argument("key", StringArgumentType.greedyString())
+                        .executes(ctx -> setKey(ctx.getSource(), AiSettings.Provider.CLAUDE, StringArgumentType.getString(ctx, "key")))))
+                .then(literal("gemini").then(argument("key", StringArgumentType.greedyString())
+                        .executes(ctx -> setKey(ctx.getSource(), AiSettings.Provider.GEMINI, StringArgumentType.getString(ctx, "key")))))
+                .then(literal("use")
+                        .then(literal("claude").executes(ctx -> use(ctx.getSource(), AiSettings.Provider.CLAUDE)))
+                        .then(literal("gemini").executes(ctx -> use(ctx.getSource(), AiSettings.Provider.GEMINI))))
+                .then(literal("clear")
+                        .executes(ctx -> clear(ctx.getSource(), null))
+                        .then(literal("claude").executes(ctx -> clear(ctx.getSource(), AiSettings.Provider.CLAUDE)))
+                        .then(literal("gemini").executes(ctx -> clear(ctx.getSource(), AiSettings.Provider.GEMINI))))
                 .then(literal("model")
                         .then(argument("name", StringArgumentType.word())
-                                .suggests((ctx, b) -> SharedSuggestionProvider.suggest(
-                                        List.of(AiSettings.DEFAULT_MODEL, "gemini-flash-lite-latest", "gemini-pro-latest"), b))
+                                .suggests((ctx, b) -> SharedSuggestionProvider.suggest(List.of(
+                                        "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5",
+                                        AiSettings.DEFAULT_MODEL, "gemini-flash-lite-latest", "gemini-pro-latest"), b))
                                 .executes(ctx -> {
-                                    ai.model = StringArgumentType.getString(ctx, "name");
+                                    AiSettings.Provider p = ai.active();
+                                    String name = StringArgumentType.getString(ctx, "name");
+                                    ai.setModel(p, name);
                                     ai.save();
-                                    ctx.getSource().sendFeedback(GemCommands.prefix().append(gray("Gemini model set to " + ai.model + ".")));
+                                    ctx.getSource().sendFeedback(GemCommands.prefix().append(gray(p.displayName + " model set to " + name + ".")));
                                     return 1;
                                 })))
                 .then(literal("search")
                         .then(literal("on").executes(ctx -> setSearch(ctx.getSource(), true)))
                         .then(literal("off").executes(ctx -> setSearch(ctx.getSource(), false))))
+                // /api <key> alone: recognise the provider from the key's prefix.
                 .then(argument("key", StringArgumentType.greedyString()).executes(ctx -> {
                     String key = StringArgumentType.getString(ctx, "key").trim();
-                    if (key.contains(" ") || key.length() < 20) {
-                        ctx.getSource().sendError(GemCommands.prefix().append(Component.literal(
-                                "That doesn't look like a Gemini API key (they look like AIza…, ~39 characters).")));
-                        return 0;
-                    }
-                    ai.apiKey = key;
-                    ai.save();
-                    ctx.getSource().sendFeedback(GemCommands.prefix().append(Component.literal("Gemini API key saved ("
-                            + ai.maskedKey() + "). /suggest will now ask Gemini too.").withStyle(ChatFormatting.GREEN)));
-                    return 1;
+                    if (key.startsWith("sk-ant-")) return setKey(ctx.getSource(), AiSettings.Provider.CLAUDE, key);
+                    if (key.startsWith("AIza")) return setKey(ctx.getSource(), AiSettings.Provider.GEMINI, key);
+                    ctx.getSource().sendError(GemCommands.prefix().append(Component.literal(
+                            "Couldn't tell which provider that key is for. Use /api claude <key> or /api gemini <key>.")));
+                    return 0;
                 })));
     }
 
@@ -113,10 +117,47 @@ public final class SuggestCommands {
     // /api
     // ---------------------------------------------------------------------------------------------
 
+    private static int setKey(FabricClientCommandSource src, AiSettings.Provider p, String raw) {
+        String key = raw.trim();
+        if (key.contains(" ") || key.length() < 20) {
+            src.sendError(GemCommands.prefix().append(Component.literal(p == AiSettings.Provider.CLAUDE
+                    ? "That doesn't look like an Anthropic API key (they start with sk-ant-)."
+                    : "That doesn't look like a Gemini API key (they look like AIza…, ~39 characters).")));
+            return 0;
+        }
+        ai.setKey(p, key);
+        ai.provider = p; // the key you just added is the one you want to use
+        ai.save();
+        src.sendFeedback(GemCommands.prefix().append(Component.literal(p.displayName + " API key saved ("
+                + ai.maskedKey(p) + "). /suggest will now use " + p.displayName + ".").withStyle(ChatFormatting.GREEN)));
+        return 1;
+    }
+
+    private static int use(FabricClientCommandSource src, AiSettings.Provider p) {
+        ai.provider = p;
+        ai.save();
+        src.sendFeedback(GemCommands.prefix().append(gray("Using " + p.displayName + (ai.hasKey(p) ? "." : ", but no key is set yet: see /api status."))));
+        return 1;
+    }
+
+    private static int clear(FabricClientCommandSource src, AiSettings.Provider p) {
+        if (p == null || p == AiSettings.Provider.CLAUDE) ai.setKey(AiSettings.Provider.CLAUDE, "");
+        if (p == null || p == AiSettings.Provider.GEMINI) ai.setKey(AiSettings.Provider.GEMINI, "");
+        ai.save();
+        src.sendFeedback(GemCommands.prefix().append(gray(p == null ? "All AI API keys removed." : p.displayName + " API key removed.")));
+        return 1;
+    }
+
     private static int status(FabricClientCommandSource src) {
-        src.sendFeedback(GemCommands.prefix().append(gray("Gemini key: ")).append(Component.literal(ai.maskedKey())
-                .withStyle(ai.hasKey() ? ChatFormatting.GREEN : ChatFormatting.RED)));
-        src.sendFeedback(gray("  Model: " + ai.model + " · Web search: " + (ai.webSearch ? "on" : "off")));
+        AiSettings.Provider active = ai.active();
+        for (AiSettings.Provider p : AiSettings.Provider.values()) {
+            boolean set = ai.hasKey(p);
+            src.sendFeedback((p == AiSettings.Provider.CLAUDE ? GemCommands.prefix() : Component.literal(""))
+                    .append(gray(p.displayName + ": ")).append(Component.literal(ai.maskedKey(p))
+                            .withStyle(set ? ChatFormatting.GREEN : ChatFormatting.RED))
+                    .append(gray(" · " + ai.model(p) + (set && p == active ? " · in use" : ""))));
+        }
+        src.sendFeedback(gray("  Web search: " + (ai.webSearch ? "on" : "off")));
         if (!ai.hasKey()) src.sendFeedback(keyHint());
         return 1;
     }
@@ -124,13 +165,15 @@ public final class SuggestCommands {
     private static int setSearch(FabricClientCommandSource src, boolean on) {
         ai.webSearch = on;
         ai.save();
-        src.sendFeedback(GemCommands.prefix().append(gray("Gemini web search " + (on ? "enabled" : "disabled") + ".")));
+        src.sendFeedback(GemCommands.prefix().append(gray("AI web search " + (on ? "enabled" : "disabled") + ".")));
         return 1;
     }
 
     private static MutableComponent keyHint() {
-        return gray("  Get a free key at ").append(link("aistudio.google.com/apikey", KEY_PAGE))
-                .append(gray(" and run /api <key>. It's stored only in your config folder."));
+        return gray("  Claude: key from ").append(link("console.anthropic.com", "https://console.anthropic.com/settings/keys"))
+                .append(gray(" → /api claude <key>. Free alternative: Gemini from "))
+                .append(link("aistudio.google.com/apikey", KEY_PAGE))
+                .append(gray(" → /api gemini <key>."));
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -175,8 +218,8 @@ public final class SuggestCommands {
         }
 
         @Override
-        public void aiStarted(String model, boolean webSearch) {
-            chat(List.of(gray("Asking Gemini (" + model + (webSearch ? ", with web search" : "") + ")… this can take ~20s.")
+        public void aiStarted(String provider, String model, boolean webSearch) {
+            chat(List.of(gray("Asking " + provider + " (" + model + (webSearch ? ", with web search" : "") + ")… this can take ~20s.")
                     .withStyle(ChatFormatting.ITALIC)));
         }
 
@@ -233,7 +276,7 @@ public final class SuggestCommands {
         out.add(gray("  " + q.reason()));
 
         if (!ai.hasKey()) {
-            out.add(gray("  For the reason behind the peak and sell timing from Gemini, see ")
+            out.add(gray("  For the reason behind the peak and sell timing from an AI, see ")
                     .append(Component.literal("/api").withStyle(st -> st.withColor(ChatFormatting.AQUA).withUnderlined(true)
                             .withClickEvent(new ClickEvent.SuggestCommand("/api ")))));
         }
@@ -287,7 +330,7 @@ public final class SuggestCommands {
         GemTrackerConfig cfg = GemTrackerClient.config();
         java.util.ArrayList<Component> out = new java.util.ArrayList<>();
         boolean structured = !v.reasoning().isEmpty() || !v.sellWhen().isEmpty() || !v.peakReason().isEmpty();
-        MutableComponent head = GemCommands.prefix().append(Component.literal("Gemini: ").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD));
+        MutableComponent head = GemCommands.prefix().append(Component.literal(ai.active().displayName + ": ").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD));
         if (!structured) {
             out.add(head);
             String raw = v.rawText().length() > 1200 ? v.rawText().substring(0, 1200) + "…" : v.rawText();
@@ -304,7 +347,7 @@ public final class SuggestCommands {
         if (!v.sources().isEmpty()) {
             MutableComponent src = label("Sources: ");
             int n = 0;
-            for (GeminiClient.Source s : v.sources()) {
+            for (AiClient.Source s : v.sources()) {
                 if (n == 4) break;
                 if (n++ > 0) src.append(gray(", "));
                 src.append(link(s.title(), s.uri()));

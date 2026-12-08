@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Runs {@code /suggest}: price history (Coflnet) + mayor/election (Hypixel) + calendar, a local
- * rule-based read, and optionally a Gemini verdict. Everything runs on one background thread and
+ * rule-based read, and optionally a Claude or Gemini verdict. Everything runs on one background thread and
  * only one suggestion is processed at a time.
  */
 public final class SuggestionService {
@@ -63,17 +63,17 @@ public final class SuggestionService {
                          Instant now, QuickRead quick) {
     }
 
-    /** Gemini's structured answer (fields may be empty if it didn't follow the format). */
+    /** The AI's structured answer (fields may be empty if it didn't follow the format). */
     public record AiVerdict(Verdict verdict, String sellWhen, String peakReason, String reasoning,
                             String confidence, double targetPrice, String rawText,
-                            List<GeminiClient.Source> sources, boolean searched) {
+                            List<AiClient.Source> sources, boolean searched) {
     }
 
     /** Callbacks run on the background thread; the caller hops to the client thread. */
     public interface Listener {
         void market(Market market);
 
-        void aiStarted(String model, boolean webSearch);
+        void aiStarted(String provider, String model, boolean webSearch);
 
         void ai(AiVerdict verdict);
 
@@ -89,7 +89,9 @@ public final class SuggestionService {
         t.setDaemon(true);
         return t;
     });
-    private final GeminiClient gemini = new GeminiClient();
+    private final Map<AiSettings.Provider, AiClient> clients = Map.of(
+            AiSettings.Provider.CLAUDE, new ClaudeClient(),
+            AiSettings.Provider.GEMINI, new GeminiClient());
     private final AtomicBoolean busy = new AtomicBoolean(false);
 
     private record Cached<T>(T value, Instant at) {
@@ -158,16 +160,17 @@ public final class SuggestionService {
         listener.market(market);
 
         if (ai == null || !ai.hasKey()) return;
-        listener.aiStarted(ai.model, ai.webSearch);
-        GeminiClient.Reply reply;
+        AiSettings.Provider provider = ai.active();
+        listener.aiStarted(provider.displayName, ai.model(provider), ai.webSearch);
+        AiClient.Reply reply;
         try {
-            reply = gemini.generate(ai.apiKey, ai.model, buildPrompt(market, taxPercent), ai.webSearch);
-        } catch (GeminiClient.GeminiException e) {
+            reply = clients.get(provider).generate(ai.key(provider), ai.model(provider), buildPrompt(market, taxPercent), ai.webSearch);
+        } catch (AiClient.AiException e) {
             listener.error(e.getMessage());
             return;
         } catch (java.io.IOException e) {
-            GemTrackerClient.LOGGER.warn("[Price Comparison] Gemini request failed", e);
-            listener.error("Couldn't reach Gemini: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+            GemTrackerClient.LOGGER.warn("[Price Comparison] AI request failed", e);
+            listener.error("Couldn't reach " + provider.displayName + ": " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
             return;
         }
         listener.ai(parseAi(reply));
@@ -254,7 +257,7 @@ public final class SuggestionService {
     }
 
     // ---------------------------------------------------------------------------------------------
-    // Gemini
+    // AI prompt
     // ---------------------------------------------------------------------------------------------
 
     static String buildPrompt(Market m, double taxPercent) {
@@ -361,7 +364,7 @@ public final class SuggestionService {
         return v >= 100 ? String.valueOf(Math.round(v)) : String.format(Locale.US, "%.1f", v);
     }
 
-    static AiVerdict parseAi(GeminiClient.Reply reply) {
+    static AiVerdict parseAi(AiClient.Reply reply) {
         String text = reply.text().trim();
         int start = text.indexOf('{');
         int end = text.lastIndexOf('}');

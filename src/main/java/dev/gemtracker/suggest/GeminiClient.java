@@ -18,39 +18,20 @@ import java.util.List;
 import java.util.Map;
 
 /** Minimal client for Google's Gemini {@code generateContent} REST endpoint. */
-public final class GeminiClient {
+public final class GeminiClient implements AiClient {
     private static final String ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent";
-
-    /** Model reply: its text plus any web pages Google Search grounding used. */
-    public record Reply(String text, List<Source> sources, boolean searched) {
-    }
-
-    public record Source(String title, String uri) {
-    }
-
-    public static final class GeminiException extends Exception {
-        public final int status;
-
-        GeminiException(int status, String message) {
-            super(message);
-            this.status = status;
-        }
-    }
 
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(15))
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
 
-    /**
-     * Sends one prompt. With {@code webSearch}, Google Search grounding is tried first and, if the
-     * model or key refuses it, the request is repeated without it.
-     */
+    @Override
     public Reply generate(String apiKey, String model, String prompt, boolean webSearch) throws Exception {
         if (webSearch) {
             try {
                 return send(apiKey, model, prompt, true);
-            } catch (GeminiException e) {
+            } catch (AiException e) {
                 // 400: tool not supported by this model; 429: search quota used up. Retry plain.
                 if (e.status != 400 && e.status != 429) throw e;
             }
@@ -93,13 +74,13 @@ public final class GeminiClient {
 
         HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
         int code = response.statusCode();
-        if (code != 200) throw new GeminiException(code, describeError(code, response.body()));
+        if (code != 200) throw new AiException(code, describeError(code, response.body()));
 
         JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
         JsonArray candidates = root.getAsJsonArray("candidates");
         if (candidates == null || candidates.isEmpty()) {
             String reason = root.has("promptFeedback") ? root.get("promptFeedback").toString() : "no candidates";
-            throw new GeminiException(200, "Gemini returned no answer (" + reason + ")");
+            throw new AiException(200, "Gemini returned no answer (" + reason + ")");
         }
         JsonObject first = candidates.get(0).getAsJsonObject();
         StringBuilder text = new StringBuilder();
@@ -114,7 +95,7 @@ public final class GeminiClient {
         }
         if (text.isEmpty()) {
             String finish = first.has("finishReason") ? first.get("finishReason").getAsString() : "unknown";
-            throw new GeminiException(200, "Gemini returned an empty answer (finish reason: " + finish + ")");
+            throw new AiException(200, "Gemini returned an empty answer (finish reason: " + finish + ")");
         }
 
         Map<String, Source> sources = new LinkedHashMap<>();
@@ -141,7 +122,7 @@ public final class GeminiClient {
         }
         return switch (code) {
             case 400 -> message.toLowerCase().contains("api key")
-                    ? "Gemini rejected the API key. Check it and set it again with /api <key>."
+                    ? "Gemini rejected the API key. Check it and set it again with /api gemini <key>."
                     : "Gemini refused the request: " + message;
             case 401, 403 -> "Gemini rejected the API key (HTTP " + code + "). " + message;
             case 404 -> "Unknown Gemini model. Reset it with /api model " + AiSettings.DEFAULT_MODEL + ".";
