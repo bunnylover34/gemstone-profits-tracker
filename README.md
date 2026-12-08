@@ -64,6 +64,17 @@ right = 3. Java copies these values into the compiled classes.
   verdict, the hybrid value, and hover details. It ends with the best item to mine.
 - **`/tracker`:** opens the editor to drag the HUD, scroll to scale it, and change the category, basis,
   price mode, hybrid split, compact mode, number format and decimals.
+- **`/suggest <item>`:** should you sell or hold? Works for any Bazaar item, such as `fine_jade`,
+  `flawless_amber`, `refined_umber` or `enchanted_tungsten`, with tab completion. It shows:
+  - the current price, its change over 24h and against the 30-day average
+  - 24h, 7d, 30d and 90d averages, and the 30-day peak (when it happened) and low
+  - the mayor and minister, whether a mining perk such as Cole's Mining Fiesta is raising supply, when
+    the next mayor takes office, and who is leading the election (hover for perks and upcoming events)
+  - a quick SELL NOW / HOLD / SELL LATER read based on those numbers
+
+  With a free Gemini API key, Gemini also gets the 90-day and 7-day history, the perks, the election
+  and the calendar. It can search the web for patch notes and news, then explains the likely
+  **reason for the peak**, says **when to sell** if not now, and links its sources.
 - **Windowed scaling:** the HUD position is stored as a fraction (0.0-1.0) of the GUI-scaled window, so it
   stays in the same place at any GUI scale or window size.
 
@@ -81,6 +92,16 @@ right = 3. Java copies these values into the compiled classes.
 | `/tracker split <0-100>` | Hybrid split: % converted to the upper tier (default 50) |
 | `/tracker tax <percent>` | Sets the Bazaar tax (default 1.25) |
 | `/compare [gems\|metals]` | Prints the lower vs. upper tier breakdown in chat |
+| `/suggest <item>` | Price stats, peak, mayor and events, and a sell/hold verdict |
+| `/api <key>` | Saves a free Gemini API key (get one at [aistudio.google.com/apikey](https://aistudio.google.com/apikey)) |
+| `/api status` / `/api clear` | Shows the masked key and settings / removes the key |
+| `/api model <name>` | Gemini model (default `gemini-flash-latest`) |
+| `/api search <on\|off>` | Lets Gemini use Google Search grounding (default on; falls back automatically) |
+
+**About the API key:** `/api` is a client command, so the key never goes to the server you're on. It
+is stored only in `config/gemtracker-ai.json`, kept apart from the main config so you can share
+`gemtracker.json` safely, and chat only ever shows it masked. Gemini's answer is an AI estimate, not
+a guarantee.
 
 ### Config: `config/gemtracker.json`
 
@@ -110,5 +131,11 @@ dev.gemtracker
 ├── data/NumberFormatter    36.5M / 27,344.2 formatting
 ├── hud/GemHud              layout and drawing (shared by the HUD and the editor preview)
 ├── hud/HudEditorScreen     /tracker editor
-└── command/GemCommands     /tracker, /compare
+├── suggest/PriceHistory    Coflnet 7-day (2h) + 90-day (daily) history, averages, peaks
+├── suggest/ElectionInfo    Hypixel mayor / minister / election, mining-perk detection
+├── suggest/SkyblockCalendar SkyBlock date maths: mayor change, festivals
+├── suggest/GeminiClient    Gemini generateContent with optional Google Search grounding
+├── suggest/SuggestionService the /suggest pipeline, quick read, prompt, answer parsing
+├── command/GemCommands     /tracker, /compare
+└── command/SuggestCommands /suggest, /api
 ```

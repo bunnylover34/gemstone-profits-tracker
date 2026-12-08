@@ -1,6 +1,7 @@
 package dev.gemtracker;
 
 import dev.gemtracker.command.GemCommands;
+import dev.gemtracker.command.SuggestCommands;
 import dev.gemtracker.config.GemTrackerConfig;
 import dev.gemtracker.data.PriceFetcher;
 import dev.gemtracker.hud.GemHud;
@@ -29,12 +30,16 @@ public final class GemTrackerClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         config = GemTrackerConfig.load();
+        SuggestCommands.init();
 
         // Draw just below the chat layer: above the vanilla HUD, but open chat stays readable.
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
                 Identifier.fromNamespaceAndPath(MOD_ID, "gem_profit_tracker"), GemHud::extractRenderState);
 
-        ClientCommandRegistrationCallback.EVENT.register((dispatcher, buildContext) -> GemCommands.register(dispatcher));
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, buildContext) -> {
+            GemCommands.register(dispatcher);
+            SuggestCommands.register(dispatcher);
+        });
 
         // A command runs while the chat screen is still open; open our screen on the next tick
         // so the closing chat screen doesn't immediately replace it.
@@ -49,6 +54,7 @@ public final class GemTrackerClient implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
             config.save();
             PRICES.shutdown();
+            SuggestCommands.shutdown();
         });
 
         PRICES.start(); // fetch now, then every 60 minutes

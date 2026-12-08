@@ -142,7 +142,7 @@ public final class PriceFetcher {
             HttpRequest request = HttpRequest.newBuilder(URI.create(ENDPOINT.formatted(tag)))
                     .timeout(Duration.ofSeconds(15))
                     .header("Accept", "application/json")
-                    .header("User-Agent", "MiningPriceComparison/1.1 (Fabric mod)")
+                    .header("User-Agent", "MiningPriceComparison/1.2 (Fabric mod)")
                     .GET()
                     .build();
             try {
