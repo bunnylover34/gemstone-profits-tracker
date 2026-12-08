@@ -32,12 +32,16 @@ public final class HudEditorScreen extends Screen {
 
     private final List<LabelBinding> labels = new ArrayList<>();
     private int buttonW = BUTTON_W;
-    private boolean dragging;
+    /** The two movable elements: the comparison panel and the items-per-hour counter. */
+    private enum Target {MAIN, COUNTER}
+
+    private Target dragging; // null when not dragging
     private double dragOffsetX;
     private double dragOffsetY;
 
-    // Cached each frame for hit-testing.
-    private int hudX, hudY, hudW, hudH;
+    // Cached each frame for hit-testing: x, y, w, h per element.
+    private final int[] mainRect = new int[4];
+    private final int[] counterRect = new int[4];
 
     public HudEditorScreen() {
         super(Component.literal("Price Comparison Editor"));
@@ -75,6 +79,8 @@ public final class HudEditorScreen extends Screen {
         toggle(left + 3 * step, row2, () -> GemTrackerClient.prices().isFetching() ? "Refreshing…" : "Refresh",
                 () -> GemTrackerClient.refresh(true));
 
+        toggle(left, row3, () -> cfg.counterEnabled ? "Counter: On" : "Counter: Off",
+                () -> cfg.counterEnabled = !cfg.counterEnabled);
         toggle(left + step, row3, () -> cfg.visibility.buttonLabel,
                 () -> cfg.visibility = cfg.visibility.next());
         toggle(left + 2 * step, row3, () -> "Reset",
@@ -82,6 +88,9 @@ public final class HudEditorScreen extends Screen {
                     cfg.hudX = 0.01;
                     cfg.hudY = 0.25;
                     cfg.scale = 1.0f;
+                    cfg.counterX = 0.01;
+                    cfg.counterY = 0.60;
+                    cfg.counterScale = 1.0f;
                 });
         addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose())
                 .bounds(left + 3 * step, row3, buttonW, BUTTON_H)
@@ -116,46 +125,79 @@ public final class HudEditorScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-        GemHud.Layout layout = GemHud.layout(this.font, cfg, GemTrackerClient.prices());
-        int[] pos = GemHud.screenPosition(cfg, layout, this.width, this.height);
-        hudX = pos[0];
-        hudY = pos[1];
-        hudW = Math.round(layout.width() * cfg.scale);
-        hudH = Math.round(layout.height() * cfg.scale);
+        GemHud.Layout main = GemHud.layout(this.font, cfg, GemTrackerClient.prices());
+        int[] mp = GemHud.screenPosition(cfg, main, this.width, this.height);
+        setRect(mainRect, mp[0], mp[1], Math.round(main.width() * cfg.scale), Math.round(main.height() * cfg.scale));
+        drawBox(g, mainRect, dragging == Target.MAIN || (dragging == null && isOver(mainRect, mouseX, mouseY) && !isOver(counterRect, mouseX, mouseY)));
+        GemHud.draw(g, this.font, main, mainRect[0], mainRect[1], cfg.scale);
 
-        boolean hovered = dragging || isOverHud(mouseX, mouseY);
-        g.fill(hudX - 2, hudY - 2, hudX + hudW + 2, hudY + hudH + 2, hovered ? 0x40FFFFFF : 0x20FFFFFF);
-        g.outline(hudX - 2, hudY - 2, hudW + 4, hudH + 4, hovered ? 0xFFFFFF55 : 0xFFAAAAAA);
-        GemHud.draw(g, this.font, layout, hudX, hudY, cfg.scale);
+        if (cfg.counterEnabled) {
+            GemHud.Layout counter = CounterHud.layout(this.font, cfg, true);
+            int[] cp = CounterHud.position(cfg, counter, this.width, this.height);
+            setRect(counterRect, cp[0], cp[1], Math.round(counter.width() * cfg.counterScale), Math.round(counter.height() * cfg.counterScale));
+            drawBox(g, counterRect, dragging == Target.COUNTER || (dragging == null && isOver(counterRect, mouseX, mouseY)));
+            GemHud.draw(g, this.font, counter, counterRect[0], counterRect[1], cfg.counterScale);
+        } else {
+            setRect(counterRect, -100, -100, 0, 0);
+        }
 
-        String info = "Drag to move  ·  Scroll to scale (%.2fx)  ·  Right-click to reset scale".formatted(cfg.scale);
+        Target t = dragging != null ? dragging : targetAt(mouseX, mouseY);
+        float shown = t == Target.COUNTER ? cfg.counterScale : cfg.scale;
+        String info = "Drag to move  ·  Scroll to scale (%.2fx)  ·  Right-click to reset scale".formatted(shown);
         g.centeredText(this.font, info, this.width / 2, 6, GemHud.LABEL);
-        String pos2 = "x %.1f%%  y %.1f%%  ·  %dx%d GUI px".formatted(cfg.hudX * 100, cfg.hudY * 100, this.width, this.height);
+        double px = t == Target.COUNTER ? cfg.counterX : cfg.hudX;
+        double py = t == Target.COUNTER ? cfg.counterY : cfg.hudY;
+        String pos2 = "%s  x %.1f%%  y %.1f%%  ·  %dx%d GUI px".formatted(
+                t == Target.COUNTER ? "Counter" : "Panel", px * 100, py * 100, this.width, this.height);
         g.centeredText(this.font, pos2, this.width / 2, 18, GemHud.DIM);
 
         super.extractRenderState(g, mouseX, mouseY, partialTick); // buttons on top
+    }
+
+    private static void setRect(int[] r, int x, int y, int w, int h) {
+        r[0] = x;
+        r[1] = y;
+        r[2] = w;
+        r[3] = h;
+    }
+
+    private static void drawBox(GuiGraphicsExtractor g, int[] r, boolean hovered) {
+        g.fill(r[0] - 2, r[1] - 2, r[0] + r[2] + 2, r[1] + r[3] + 2, hovered ? 0x40FFFFFF : 0x20FFFFFF);
+        g.outline(r[0] - 2, r[1] - 2, r[2] + 4, r[3] + 4, hovered ? 0xFFFFFF55 : 0xFFAAAAAA);
     }
 
     // ---------------------------------------------------------------------------------------------
     // Input
     // ---------------------------------------------------------------------------------------------
 
-    private boolean isOverHud(double x, double y) {
-        return x >= hudX - 2 && x <= hudX + hudW + 2 && y >= hudY - 2 && y <= hudY + hudH + 2;
+    private static boolean isOver(int[] r, double x, double y) {
+        return x >= r[0] - 2 && x <= r[0] + r[2] + 2 && y >= r[1] - 2 && y <= r[1] + r[3] + 2;
+    }
+
+    /** The counter sits on top if the two overlap. */
+    private Target targetAt(double x, double y) {
+        if (cfg.counterEnabled && isOver(counterRect, x, y)) return Target.COUNTER;
+        if (isOver(mainRect, x, y)) return Target.MAIN;
+        return null;
+    }
+
+    private int[] rect(Target t) {
+        return t == Target.COUNTER ? counterRect : mainRect;
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (super.mouseClicked(event, doubleClick)) return true; // buttons first
-        if (!isOverHud(event.x(), event.y())) return false;
+        Target t = targetAt(event.x(), event.y());
+        if (t == null) return false;
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
-            dragging = true;
-            dragOffsetX = event.x() - hudX;
-            dragOffsetY = event.y() - hudY;
+            dragging = t;
+            dragOffsetX = event.x() - rect(t)[0];
+            dragOffsetY = event.y() - rect(t)[1];
             return true;
         }
         if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
-            cfg.scale = 1.0f;
+            if (t == Target.COUNTER) cfg.counterScale = 1.0f; else cfg.scale = 1.0f;
             return true;
         }
         return false;
@@ -163,12 +205,18 @@ public final class HudEditorScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (dragging) {
-            double x = Math.clamp(event.x() - dragOffsetX, 0, Math.max(0, this.width - hudW));
-            double y = Math.clamp(event.y() - dragOffsetY, 0, Math.max(0, this.height - hudH));
+        if (dragging != null) {
+            int[] r = rect(dragging);
+            double x = Math.clamp(event.x() - dragOffsetX, 0, Math.max(0, this.width - r[2]));
+            double y = Math.clamp(event.y() - dragOffsetY, 0, Math.max(0, this.height - r[3]));
             // Store as a fraction of the GUI-scaled window so it survives GUI-scale / resolution changes.
-            cfg.hudX = x / this.width;
-            cfg.hudY = y / this.height;
+            if (dragging == Target.COUNTER) {
+                cfg.counterX = x / this.width;
+                cfg.counterY = y / this.height;
+            } else {
+                cfg.hudX = x / this.width;
+                cfg.hudY = y / this.height;
+            }
             return true;
         }
         return super.mouseDragged(event, dx, dy);
@@ -176,8 +224,8 @@ public final class HudEditorScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (dragging && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
-            dragging = false;
+        if (dragging != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            dragging = null;
             cfg.save();
             return true;
         }
@@ -186,9 +234,12 @@ public final class HudEditorScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (scrollY != 0 && (dragging || isOverHud(mouseX, mouseY))) {
-            float next = cfg.scale + (float) Math.signum(scrollY) * SCROLL_STEP;
-            cfg.scale = Math.clamp(Math.round(next * 10f) / 10f, GemTrackerConfig.MIN_SCALE, GemTrackerConfig.MAX_SCALE);
+        Target t = dragging != null ? dragging : targetAt(mouseX, mouseY);
+        if (scrollY != 0 && t != null) {
+            float current = t == Target.COUNTER ? cfg.counterScale : cfg.scale;
+            float next = Math.clamp(Math.round((current + (float) Math.signum(scrollY) * SCROLL_STEP) * 10f) / 10f,
+                    GemTrackerConfig.MIN_SCALE, GemTrackerConfig.MAX_SCALE);
+            if (t == Target.COUNTER) cfg.counterScale = next; else cfg.scale = next;
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);

@@ -27,6 +27,7 @@ import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
  *   <li>{@code /tracker} – open the HUD editor</li>
  *   <li>{@code /tracker refresh} – re-fetch every price now</li>
  *   <li>{@code /tracker toggle} – show / hide the HUD</li>
+ *   <li>{@code /tracker counter <toggle|reset|debug>} – the items-per-hour counter</li>
  *   <li>{@code /tracker show <inventory|menus|always>} – where the HUD appears (default: inventory)</li>
  *   <li>{@code /tracker category <gems|metals>} – switch MF Gems / Dwarven Metals</li>
  *   <li>{@code /tracker split <0-100>} – hybrid split: % converted to the upper tier (default 50)</li>
@@ -56,6 +57,26 @@ public final class GemCommands {
                             .withStyle(cfg.enabled ? ChatFormatting.GREEN : ChatFormatting.RED)));
                     return 1;
                 }))
+                .then(literal("counter")
+                        .then(literal("toggle").executes(ctx -> {
+                            GemTrackerConfig cfg = GemTrackerClient.config();
+                            cfg.counterEnabled = !cfg.counterEnabled;
+                            cfg.save();
+                            ctx.getSource().sendFeedback(prefix().append(Component.literal("Counter " + (cfg.counterEnabled ? "enabled" : "disabled") + ".")
+                                    .withStyle(cfg.counterEnabled ? ChatFormatting.GREEN : ChatFormatting.RED)));
+                            return 1;
+                        }))
+                        .then(literal("reset").executes(ctx -> {
+                            dev.gemtracker.track.MiningCounter.reset();
+                            ctx.getSource().sendFeedback(prefix().append(Component.literal("Counter reset.").withStyle(ChatFormatting.GRAY)));
+                            return 1;
+                        }))
+                        .then(literal("debug").executes(ctx -> {
+                            boolean on = dev.gemtracker.track.MiningCounter.toggleDebug();
+                            ctx.getSource().sendFeedback(prefix().append(Component.literal("Counter debug " + (on ? "on: sack messages and area changes will be printed." : "off."))
+                                    .withStyle(ChatFormatting.GRAY)));
+                            return 1;
+                        })))
                 .then(literal("show")
                         .then(literal("inventory").executes(ctx -> setVisibility(ctx.getSource(), dev.gemtracker.hud.Visibility.INVENTORY)))
                         .then(literal("menus").executes(ctx -> setVisibility(ctx.getSource(), dev.gemtracker.hud.Visibility.MENUS)))

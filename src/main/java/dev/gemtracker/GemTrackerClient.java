@@ -4,11 +4,14 @@ import dev.gemtracker.command.GemCommands;
 import dev.gemtracker.command.SuggestCommands;
 import dev.gemtracker.config.GemTrackerConfig;
 import dev.gemtracker.data.PriceFetcher;
+import dev.gemtracker.hud.CounterHud;
 import dev.gemtracker.hud.GemHud;
+import dev.gemtracker.track.MiningCounter;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
@@ -37,6 +40,11 @@ public final class GemTrackerClient implements ClientModInitializer {
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
                 Identifier.fromNamespaceAndPath(MOD_ID, "gem_profit_tracker"), GemHud::extractRenderState);
 
+        // The items-per-hour counter is always visible (it is only drawn once something has been collected).
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
+                Identifier.fromNamespaceAndPath(MOD_ID, "mining_counter"), CounterHud::extractRenderState);
+        ClientReceiveMessageEvents.GAME.register(MiningCounter::onChat);
+
         // Inventory / menu mode: draw on top of the screen after it has drawn itself (slots, items).
         // Registered for every screen; drawOverScreen checks the current visibility setting each frame.
         ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
@@ -52,6 +60,7 @@ public final class GemTrackerClient implements ClientModInitializer {
 
         // A command runs while the chat screen is still open; open our screen on the next tick
         // so the closing chat screen doesn't immediately replace it.
+        ClientTickEvents.END_CLIENT_TICK.register(MiningCounter::tick);
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             Screen s = pendingScreen;
             if (s != null) {

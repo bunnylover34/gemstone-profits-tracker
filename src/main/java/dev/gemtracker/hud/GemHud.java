@@ -149,6 +149,11 @@ public final class GemHud {
         }
         lines.add(new Line(null, statusLine(cfg, prices), null, 0));
 
+        return build(font, lines);
+    }
+
+    /** Measures a list of lines. */
+    static Layout build(Font font, List<Line> lines) {
         int width = 0;
         int height = 0;
         for (Line line : lines) {
@@ -157,7 +162,7 @@ public final class GemHud {
             width = Math.max(width, left + right);
             height += line.height(font);
         }
-        return new Layout(lines, width, height - LINE_SPACING);
+        return new Layout(lines, width, Math.max(0, height - LINE_SPACING));
     }
 
     private static Component statusLine(GemTrackerConfig cfg, PriceFetcher prices) {

@@ -37,6 +37,12 @@ public final class GemTrackerConfig {
     public double hudY = 0.25;
     public float scale = 1.0f;
 
+    /** The items-per-hour counter: its own on-screen position (fractions of the screen) and scale. */
+    public boolean counterEnabled = true;
+    public double counterX = 0.01;
+    public double counterY = 0.60;
+    public float counterScale = 1.0f;
+
     public Category category = Category.MF_GEMS;
     public Basis basis = Basis.LOW;
 
@@ -88,6 +94,9 @@ public final class GemTrackerConfig {
     private void sanitize() {
         hudX = clamp01(hudX);
         hudY = clamp01(hudY);
+        counterX = clamp01(counterX);
+        counterY = clamp01(counterY);
+        if (!(counterScale >= MIN_SCALE && counterScale <= MAX_SCALE)) counterScale = 1.0f;
         if (!(scale >= MIN_SCALE && scale <= MAX_SCALE)) scale = Math.clamp(Float.isNaN(scale) ? 1f : scale, MIN_SCALE, MAX_SCALE);
         if (category == null) category = Category.MF_GEMS;
         if (visibility == null) visibility = Visibility.INVENTORY;

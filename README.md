@@ -75,12 +75,21 @@ right = 3. Java copies these values into the compiled classes.
   With a Claude (or free Gemini) API key, the AI also gets the 90-day and 7-day history, the perks, the election
   and the calendar. It can search the web for patch notes and news, then explains the likely
   **reason for the peak**, says **when to sell** if not now, and links its sources.
+- **Items-per-hour counter:** a separate, clean HUD element with no title, one line per item, like
+  `[icon] 3.9k Ench Umber/h`. Metals are in Enchanted units and gems in Fine units (raw items are
+  converted: 160 raw = 1 Enchanted, 80 Rough = 1 Flawed, and so on). Amounts come from Hypixel's
+  `[Sacks]` chat messages, and the clock only runs while you mine: it stops 5 seconds after you last
+  hit a block (15 seconds inside a Glacite Mineshaft) and restarts when you mine or a drop arrives.
+  Drag it separately in `/tracker`. It stays hidden until something has been collected.
 - **Shows up only in your inventory** by default: press E and the comparison appears on top of the
   inventory, then disappears when you close it. Change this with the **Show** button in `/tracker` or
   `/tracker show <inventory|menus|always>`. `menus` also covers chests and SkyBlock menus such as the
   Bazaar, and `always` makes it a normal on-screen HUD.
 - **Windowed scaling:** the HUD position is stored as a fraction (0.0-1.0) of the GUI-scaled window, so it
   stays in the same place at any GUI scale or window size.
+
+> The counter needs sack notifications to be on in SkyBlock settings so the `[Sacks]` messages appear.
+> Whether you are in a mineshaft is read from the tab list's `Area:` line.
 
 > **Refined metals** need Umber III / Tungsten III and HotM 7, and the Forge takes an hour per Refined
 > item. The numbers show the price difference only, not forge time or slots.
@@ -92,6 +101,7 @@ right = 3. Java copies these values into the compiled classes.
 | `/tracker` | Opens the HUD editor |
 | `/tracker refresh` | Fetches all prices now |
 | `/tracker toggle` | Shows or hides the HUD |
+| `/tracker counter <toggle\|reset\|debug>` | Turns the counter on/off, resets it, or prints what it reads (sack messages, area) |
 | `/tracker show <inventory\|menus\|always>` | Where the HUD appears (default: only in your inventory) |
 | `/tracker category <gems\|metals>` | Switches between MF Gems and Dwarven Metals |
 | `/tracker split <0-100>` | Hybrid split: % converted to the upper tier (default 50) |
@@ -116,6 +126,7 @@ a guarantee.
 ```json
 {
   "enabled": true, "visibility": "INVENTORY",
+  "counterEnabled": true, "counterX": 0.01, "counterY": 0.60, "counterScale": 1.0,
   "hudX": 0.01, "hudY": 0.25, "scale": 1.0,
   "category": "MF_GEMS", "basis": "LOW", "hybridSplit": 50,
   "priceMode": "INSTA_SELL",
@@ -139,6 +150,9 @@ dev.gemtracker
 ├── data/NumberFormatter    36.5M / 27,344.2 formatting
 ├── hud/GemHud              layout and drawing (shared by the HUD and the editor preview)
 ├── hud/HudEditorScreen     /tracker editor
+├── track/SackParser        reads [Sacks] chat messages and converts items to Enchanted / Fine units
+├── track/MiningCounter     items per hour, with the mining-activity clock and mineshaft timeout
+├── hud/CounterHud          the clean counter element
 ├── suggest/PriceHistory    Coflnet 7-day (2h) + 90-day (daily) history, averages, peaks
 ├── suggest/ElectionInfo    Hypixel mayor / minister / election, mining-perk detection
 ├── suggest/SkyblockCalendar SkyBlock date maths: mayor change, festivals
