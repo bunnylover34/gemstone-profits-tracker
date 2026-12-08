@@ -53,7 +53,7 @@ public final class GemTrackerConfig {
                     return cfg;
                 }
             } catch (Exception e) {
-                GemTrackerClient.LOGGER.error("[GemTracker] Could not read {}, using defaults", PATH, e);
+                GemTrackerClient.LOGGER.error("[Gem Comparison] Could not read {}, using defaults", PATH, e);
             }
         }
         GemTrackerConfig cfg = new GemTrackerConfig();
@@ -71,7 +71,7 @@ public final class GemTrackerConfig {
             }
             Files.move(tmp, PATH, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
-            GemTrackerClient.LOGGER.error("[GemTracker] Could not save {}", PATH, e);
+            GemTrackerClient.LOGGER.error("[Gem Comparison] Could not save {}", PATH, e);
         }
     }
 

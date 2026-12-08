@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "gemtracker",
   "version": "${version}",
-  "name": "Gemstone Profit Tracker",
+  "name": "Gemstone Profit Comparison",
   "description": "Tracks Fine & Flawless Amber, Sapphire, Jade and Amethyst Bazaar prices via the Coflnet API and shows which gemstone is most profitable to mine.",
   "authors": ["You"],
   "license": "MIT",

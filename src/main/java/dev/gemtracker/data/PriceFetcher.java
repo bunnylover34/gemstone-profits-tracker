@@ -118,13 +118,13 @@ public final class PriceFetcher {
                         ok++;
                     } catch (Exception e) {
                         error = tag + ": " + e.getMessage();
-                        GemTrackerClient.LOGGER.warn("[GemTracker] Failed to fetch {}", tag, e);
+                        GemTrackerClient.LOGGER.warn("[Gem Comparison] Failed to fetch {}", tag, e);
                     }
                 }
             }
             if (ok > 0) lastSuccess = Instant.now();
             lastError = error;
-            GemTrackerClient.LOGGER.info("[GemTracker] Fetched {}/{} bazaar snapshots", ok, total);
+            GemTrackerClient.LOGGER.info("[Gem Comparison] Fetched {}/{} bazaar snapshots", ok, total);
         } finally {
             fetching.set(false);
         }

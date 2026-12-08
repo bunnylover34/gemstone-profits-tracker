@@ -67,7 +67,7 @@ public final class GemCommands {
     }
 
     public static MutableComponent prefix() {
-        return Component.literal("[GemTracker] ").withStyle(ChatFormatting.LIGHT_PURPLE);
+        return Component.literal("[Gem Comparison] ").withStyle(ChatFormatting.LIGHT_PURPLE);
     }
 
     // ---------------------------------------------------------------------------------------------

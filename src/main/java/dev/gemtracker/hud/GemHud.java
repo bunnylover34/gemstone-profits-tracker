@@ -95,7 +95,7 @@ public final class GemHud {
         Tier otherTier = tier == Tier.FINE ? Tier.FLAWLESS : Tier.FINE;
         PriceMode otherMode = mode == PriceMode.INSTA_SELL ? PriceMode.SELL_OFFER : PriceMode.INSTA_SELL;
 
-        lines.add(new Line(null, text("Gemstone Profit Tracker", TITLE).withStyle(s -> s.withBold(true)), null, 0));
+        lines.add(new Line(null, text("Gemstone Profit Comparison", TITLE).withStyle(s -> s.withBold(true)), null, 0));
         lines.add(new Line(null,
                 text("Tier ", LABEL).append(bracket(tier == Tier.FLAWLESS ? "Flawless ÷80" : "Fine"))
                         .append(text("  Price ", LABEL)).append(bracket(mode.displayName)),

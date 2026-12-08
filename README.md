@@ -1,4 +1,4 @@
-# Gemstone Profit Tracker (Fabric, Minecraft 26.2 / 26.3)
+# Gemstone Profit Comparison (Fabric, Minecraft 26.2 / 26.3)
 
 A client-side Fabric mod for Hypixel SkyBlock. It tracks **Fine** and **Flawless** Bazaar prices for
 **Amber, Sapphire, Jade and Amethyst** using the Coflnet API, and tells you which gemstone is most
@@ -34,7 +34,7 @@ matching Fabric API.
 ./build-all.sh             # both, into dist/
 ```
 
-Each build writes `build/libs/gemstone-tracker-1.0.0+<mc>.jar`. The settings for each version are in
+Each build writes `build/libs/gemstone-profit-comparison-1.0.0+<mc>.jar`. The settings for each version are in
 `versions/<mc>.properties`. Each version needs its own jar because some constants differ between them.
 For example, 26.2 numbers mouse buttons left = 0 and right = 1, while 26.3 uses left = 1 and
 right = 3. Java copies these values into the compiled classes.

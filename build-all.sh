@@ -7,6 +7,6 @@ for f in versions/*.properties; do
     mc="$(basename "$f" .properties)"
     echo "==> Building for Minecraft $mc"
     ./gradlew build -Pmc="$mc"
-    cp build/libs/gemstone-tracker-*+"$mc".jar dist/
+    cp build/libs/gemstone-profit-comparison-*+"$mc".jar dist/
 done
 ls -l dist
