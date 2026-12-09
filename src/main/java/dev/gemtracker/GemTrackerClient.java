@@ -6,6 +6,7 @@ import dev.gemtracker.config.GemTrackerConfig;
 import dev.gemtracker.data.PriceFetcher;
 import dev.gemtracker.hud.CounterHud;
 import dev.gemtracker.hud.GemHud;
+import dev.gemtracker.hud.MoneyHud;
 import dev.gemtracker.track.MiningCounter;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -43,6 +44,8 @@ public final class GemTrackerClient implements ClientModInitializer {
         // The items-per-hour counter is always visible (it is only drawn once something has been collected).
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
                 Identifier.fromNamespaceAndPath(MOD_ID, "mining_counter"), CounterHud::extractRenderState);
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
+                Identifier.fromNamespaceAndPath(MOD_ID, "money_per_hour"), MoneyHud::extractRenderState);
         ClientReceiveMessageEvents.GAME.register(MiningCounter::onChat);
 
         // Inventory / menu mode: draw on top of the screen after it has drawn itself (slots, items).
@@ -52,6 +55,7 @@ public final class GemTrackerClient implements ClientModInitializer {
                 ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, delta) -> {
                     GemHud.drawOverScreen(g);
                     CounterHud.drawOverScreen(g);
+                    MoneyHud.drawOverScreen(g);
                 });
             }
         });

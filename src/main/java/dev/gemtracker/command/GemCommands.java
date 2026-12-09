@@ -6,6 +6,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import dev.gemtracker.GemTrackerClient;
 import dev.gemtracker.config.GemTrackerConfig;
 import dev.gemtracker.data.BazaarPrice.PriceMode;
+import dev.gemtracker.data.BazaarPrice;
 import dev.gemtracker.data.Category;
 import dev.gemtracker.data.Commodity;
 import dev.gemtracker.data.NumberFormatter;
@@ -18,6 +19,9 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
@@ -28,6 +32,7 @@ import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
  *   <li>{@code /tracker refresh} – re-fetch every price now</li>
  *   <li>{@code /tracker toggle} – show / hide the HUD</li>
  *   <li>{@code /tracker settings} – the settings screen (every toggle in one place)</li>
+ *   <li>{@code /tracker money <toggle|form|price|show>} – the coins-per-hour line</li>
  *   <li>{@code /tracker counter <toggle|reset|debug|show>} – the items-per-hour counter</li>
  *   <li>{@code /tracker show <inventory|menus|always>} – where the HUD appears (default: inventory)</li>
  *   <li>{@code /tracker category <gems|metals>} – switch MF Gems / Dwarven Metals</li>
@@ -62,6 +67,26 @@ public final class GemCommands {
                     GemTrackerClient.openScreenNextTick(new dev.gemtracker.hud.SettingsScreen(null));
                     return 1;
                 }))
+                .then(literal("money")
+                        .then(literal("toggle").executes(ctx -> {
+                            GemTrackerConfig cfg = GemTrackerClient.config();
+                            cfg.moneyEnabled = !cfg.moneyEnabled;
+                            cfg.save();
+                            ctx.getSource().sendFeedback(prefix().append(Component.literal("Money/h " + (cfg.moneyEnabled ? "enabled" : "disabled") + ".")
+                                    .withStyle(cfg.moneyEnabled ? ChatFormatting.GREEN : ChatFormatting.RED)));
+                            return 1;
+                        }))
+                        .then(literal("form")
+                                .then(literal("enchanted").executes(ctx -> setMoneyForm(ctx.getSource(), dev.gemtracker.data.MoneyForm.ENCHANTED)))
+                                .then(literal("refined").executes(ctx -> setMoneyForm(ctx.getSource(), dev.gemtracker.data.MoneyForm.REFINED)))
+                                .then(literal("keys").executes(ctx -> setMoneyForm(ctx.getSource(), dev.gemtracker.data.MoneyForm.KEYS))))
+                        .then(literal("price")
+                                .then(literal("insta").executes(ctx -> setMoneyPrice(ctx.getSource(), PriceMode.INSTA_SELL)))
+                                .then(literal("offer").executes(ctx -> setMoneyPrice(ctx.getSource(), PriceMode.SELL_OFFER))))
+                        .then(literal("show")
+                                .then(literal("inventory").executes(ctx -> setMoneyVisibility(ctx.getSource(), dev.gemtracker.hud.Visibility.INVENTORY)))
+                                .then(literal("menus").executes(ctx -> setMoneyVisibility(ctx.getSource(), dev.gemtracker.hud.Visibility.MENUS)))
+                                .then(literal("always").executes(ctx -> setMoneyVisibility(ctx.getSource(), dev.gemtracker.hud.Visibility.ALWAYS)))))
                 .then(literal("counter")
                         .then(literal("show")
                                 .then(literal("inventory").executes(ctx -> setCounterVisibility(ctx.getSource(), dev.gemtracker.hud.Visibility.INVENTORY)))
@@ -146,6 +171,35 @@ public final class GemCommands {
         return 1;
     }
 
+    private static int setMoneyForm(FabricClientCommandSource src, dev.gemtracker.data.MoneyForm form) {
+        GemTrackerConfig cfg = GemTrackerClient.config();
+        cfg.moneyForm = form;
+        cfg.save();
+        src.sendFeedback(prefix().append(Component.literal("Money/h now values your items as " + form.displayName
+                + (form == dev.gemtracker.data.MoneyForm.KEYS ? " (metals only; gems stay as Fine)." : ".")).withStyle(ChatFormatting.GRAY)));
+        return 1;
+    }
+
+    private static int setMoneyPrice(FabricClientCommandSource src, PriceMode mode) {
+        GemTrackerConfig cfg = GemTrackerClient.config();
+        cfg.moneyPrice = mode;
+        cfg.save();
+        src.sendFeedback(prefix().append(Component.literal("Money/h now uses " + mode.displayName + " prices.").withStyle(ChatFormatting.GRAY)));
+        return 1;
+    }
+
+    private static int setMoneyVisibility(FabricClientCommandSource src, dev.gemtracker.hud.Visibility v) {
+        GemTrackerConfig cfg = GemTrackerClient.config();
+        cfg.moneyVisibility = v;
+        cfg.save();
+        src.sendFeedback(prefix().append(Component.literal("Money/h now shows " + switch (v) {
+            case INVENTORY -> "only while your inventory is open";
+            case MENUS -> "in your inventory and any menu";
+            case ALWAYS -> "all the time";
+        } + ".").withStyle(ChatFormatting.GRAY)));
+        return 1;
+    }
+
     private static int setCounterVisibility(FabricClientCommandSource src, dev.gemtracker.hud.Visibility v) {
         GemTrackerConfig cfg = GemTrackerClient.config();
         cfg.counterVisibility = v;
@@ -185,7 +239,7 @@ public final class GemCommands {
 
         for (Commodity item : category.commodities()) {
             src.sendFeedback(Component.literal(item.displayName).withColor(item.argb & 0xFFFFFF).withStyle(ChatFormatting.BOLD)
-                    .append(Component.literal("  " + category.lowName + " vs " + category.highPerLow()).withStyle(ChatFormatting.DARK_GRAY)));
+                    .append(Component.literal("  " + category.lowName + " vs " + category.highPerLow() + (item.hasKey() ? " vs Keys" : "")).withStyle(ChatFormatting.DARK_GRAY)));
             for (PriceMode mode : PriceMode.values()) {
                 src.sendFeedback(comparisonLine(item, mode, prices, cfg));
             }
@@ -212,29 +266,54 @@ public final class GemCommands {
     private static Component comparisonLine(Commodity item, PriceMode mode, PriceFetcher prices, GemTrackerConfig cfg) {
         Category category = item.category;
         CraftComparison c = ProfitCalculator.compare(prices, item, mode, cfg.taxPercent, cfg.hybridSplit);
+        boolean withKeys = item.hasKey();
         MutableComponent line = Component.literal(mode == PriceMode.INSTA_SELL ? " Insta " : " Offer ").withStyle(ChatFormatting.GRAY)
                 .append(Component.literal(NumberFormatter.coins(c.low(), cfg)).withStyle(ChatFormatting.GOLD))
                 .append(Component.literal(" vs ").withStyle(ChatFormatting.DARK_GRAY))
-                .append(Component.literal(NumberFormatter.coins(c.high(), cfg)).withStyle(ChatFormatting.GOLD))
-                .append(Component.literal(" → ").withStyle(ChatFormatting.DARK_GRAY));
+                .append(Component.literal(NumberFormatter.coins(c.high(), cfg)).withStyle(ChatFormatting.GOLD));
+        if (withKeys) {
+            line.append(Component.literal(" vs ").withStyle(ChatFormatting.DARK_GRAY))
+                    .append(Component.literal(c.hasKeys() ? NumberFormatter.coins(c.keys(), cfg) : "…").withStyle(ChatFormatting.GOLD));
+        }
+        line.append(Component.literal(" → ").withStyle(ChatFormatting.DARK_GRAY));
 
         if (!c.loaded()) {
             return line.append(Component.literal("missing data").withStyle(ChatFormatting.RED));
         }
-        ChatFormatting color = c.convertingWins() ? ChatFormatting.GREEN : ChatFormatting.AQUA;
-        Component hover = Component.literal(mode.displayName + ", net of " + NumberFormatter.fullFormat(cfg.taxPercent, 3) + "% tax\n")
+
+        // Rank the routes available for this item: lower tier, upper tier and (metals) keys.
+        record Route(String name, double value) {
+        }
+        List<Route> routes = new ArrayList<>();
+        routes.add(new Route(category.lowName, c.low()));
+        routes.add(new Route(category.highName, c.high()));
+        if (withKeys && c.hasKeys()) routes.add(new Route("Keys", c.keys()));
+        routes.sort(Comparator.comparingDouble((Route r) -> -r.value()));
+        Route best = routes.get(0);
+        Route second = routes.get(1);
+        double lead = best.value() - second.value();
+
+        ChatFormatting color = best.name().equals(category.lowName) ? ChatFormatting.AQUA : ChatFormatting.GREEN;
+        MutableComponent hover = Component.literal(mode.displayName + ", net of " + NumberFormatter.fullFormat(cfg.taxPercent, 3) + "% tax\n")
                 .append(Component.literal(category.lowName + " direct: " + NumberFormatter.coins(c.low(), cfg) + " each\n"))
-                .append(Component.literal(category.highName + " ÷ " + category.ratio + ": " + NumberFormatter.coins(c.high(), cfg) + " per " + category.lowName + "\n"))
-                .append(Component.literal("Hybrid " + (100 - cfg.hybridSplit) + "/" + cfg.hybridSplit + ": " + NumberFormatter.coins(c.hybrid(), cfg) + " per " + category.lowName + "\n"))
-                .append(Component.literal("Difference per " + category.ratio + " " + category.lowName + ": "
-                        + NumberFormatter.signedCoins(c.diffPerHigh(), cfg)));
+                .append(Component.literal(category.highName + " ÷ " + category.ratio + ": " + NumberFormatter.coins(c.high(), cfg) + " per " + category.lowName + "\n"));
+        if (withKeys) {
+            BazaarPrice key = prices.get(item.keyTag());
+            BazaarPrice handle = prices.get(Commodity.HANDLE_TAG);
+            hover.append(Component.literal("Keys: " + (c.hasKeys() ? NumberFormatter.coins(c.keys(), cfg) : "no data") + " per " + category.lowName
+                    + "\n  (" + (key == null ? "?" : NumberFormatter.coins(key.get(mode), cfg)) + " per key after tax, minus a "
+                    + (handle == null ? "?" : NumberFormatter.coins(handle.buyPrice(), cfg)) + " Bejeweled Handle, ÷ "
+                    + Commodity.KEY_ENCHANTED + " " + category.lowName + ")\n"));
+        }
+        hover.append(Component.literal("Hybrid " + (100 - cfg.hybridSplit) + "/" + cfg.hybridSplit + ": " + NumberFormatter.coins(c.hybrid(), cfg) + " per " + category.lowName + "\n"));
+        hover.append(Component.literal("Best over next: " + NumberFormatter.signedCoins(lead, cfg) + " per " + category.lowName));
+
         String verdict;
-        if (Math.abs(c.diffPerLow()) < 1e-9) {
+        if (Math.abs(lead) < 1e-9) {
             verdict = "Break-even";
         } else {
-            verdict = (c.convertingWins() ? category.highName + " " : category.lowName + " ")
-                    + NumberFormatter.signedCoins(Math.abs(c.diffPerLow()), cfg)
-                    + " (" + NumberFormatter.percent(Math.abs(c.diffPercent())) + ")";
+            double pct = second.value() > 0 ? lead / second.value() * 100.0 : Double.NaN;
+            verdict = best.name() + " " + NumberFormatter.signedCoins(lead, cfg) + " (" + NumberFormatter.percent(pct) + ")";
         }
         line.append(Component.literal(verdict).withStyle(s -> s.withColor(color).withHoverEvent(new HoverEvent.ShowText(hover))));
         return line.append(Component.literal("  Hybrid " + NumberFormatter.coins(c.hybrid(), cfg)).withStyle(ChatFormatting.DARK_GRAY));

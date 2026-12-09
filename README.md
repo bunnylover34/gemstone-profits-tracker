@@ -81,7 +81,15 @@ right = 3. Java copies these values into the compiled classes.
   `[Sacks]` chat messages, and the clock only runs while you mine: it stops 5 seconds after you last
   hit a block (15 seconds inside a Glacite Mineshaft) and restarts when you mine or a drop arrives.
   Drag it separately in `/tracker`. It stays hidden until something has been collected.
-- **Settings screen:** `/tracker settings` (or **Settings...** in the editor) opens a vanilla-style screen
+- **Money per hour:** a plain white `<coins>/h` line (no title, no icon) that turns the counter's rates
+  into coins. Choose the value form (*Enchanted*, *Refined* or *Keys*) and the price (*Sell Offer* or
+  *Insta-Sell*) in settings or with `/tracker money form <enchanted|refined|keys>`,
+  `/tracker money price <insta|offer>`, `/tracker money show <inventory|menus|always>`,
+  `/tracker money toggle`. Bazaar tax is applied. Draggable separately in `/tracker`.
+- **Keys:** for Umber and Tungsten the comparison is now three-way, Enchanted vs Refined (/160) vs Keys.
+  A key is forged from 192 Enchanted plus 1 Bejeweled Handle (handle bought at instant-buy). Keys are
+  also a Basis in the panel.
+- **Settings screen** (three tabs: Panel / Counters / General): `/tracker settings` (or **Settings...** in the editor) opens a vanilla-style screen
   with every switch in one place: panel and counter on/off, items, basis, price mode, layout, hybrid
   split, number format, decimals, Bazaar tax, and AI web search.
 - **Each element has its own "Show" setting:** *Inventory* (only while your inventory is open),

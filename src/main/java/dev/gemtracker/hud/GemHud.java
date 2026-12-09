@@ -103,7 +103,7 @@ public final class GemHud {
     public static Layout layout(Font font, GemTrackerConfig cfg, PriceFetcher prices) {
         List<Line> lines = new ArrayList<>();
         Category category = cfg.category;
-        Basis basis = cfg.basis;
+        Basis basis = cfg.basis.supports(category) ? cfg.basis : Basis.LOW;
         PriceMode mode = cfg.priceMode;
         int split = cfg.hybridSplit;
         PriceMode otherMode = mode == PriceMode.INSTA_SELL ? PriceMode.SELL_OFFER : PriceMode.INSTA_SELL;
@@ -130,7 +130,7 @@ public final class GemHud {
                 MutableComponent detail = text(otherMode == PriceMode.SELL_OFFER ? "Offer " : "Insta ", DIM)
                         .append(text(NumberFormatter.coins(otherModeValue, cfg), LABEL));
                 for (Basis other : Basis.values()) {
-                    if (other == basis) continue;
+                    if (other == basis || !other.supports(category)) continue;
                     double v = ProfitCalculator.netPerLow(prices, item, other, mode, cfg.taxPercent, split);
                     detail.append(text("  " + other.shortLabel(category, split) + " ", DIM))
                             .append(text(NumberFormatter.coins(v, cfg), LABEL));

@@ -55,6 +55,20 @@ public enum Commodity {
         return tier == Tier.LOW ? lowTag : highTag;
     }
 
+    /** Enchanted metal consumed by one key (forge recipe: 192 Enchanted + 1 Bejeweled Handle, 30 s). */
+    public static final int KEY_ENCHANTED = 192;
+    /** Bazaar id of the Bejeweled Handle each key also consumes. */
+    public static final String HANDLE_TAG = "BEJEWELED_HANDLE";
+
+    /** Only the Dwarven metals have a corpse key (UMBER_KEY, TUNGSTEN_KEY). */
+    public boolean hasKey() {
+        return category == Category.DWARVEN_METALS;
+    }
+
+    public String keyTag() {
+        return hasKey() ? name() + "_KEY" : null;
+    }
+
     public static List<Commodity> of(Category category) {
         return category.commodities();
     }

@@ -33,7 +33,7 @@ public final class HudEditorScreen extends Screen {
     private final List<LabelBinding> labels = new ArrayList<>();
     private int buttonW = BUTTON_W;
     /** The two movable elements: the comparison panel and the items-per-hour counter. */
-    private enum Target {MAIN, COUNTER}
+    private enum Target {MAIN, COUNTER, MONEY}
 
     private Target dragging; // null when not dragging
     private double dragOffsetX;
@@ -42,6 +42,7 @@ public final class HudEditorScreen extends Screen {
     // Cached each frame for hit-testing: x, y, w, h per element.
     private final int[] mainRect = new int[4];
     private final int[] counterRect = new int[4];
+    private final int[] moneyRect = new int[4];
 
     private final Screen parent;
 
@@ -68,9 +69,12 @@ public final class HudEditorScreen extends Screen {
         int step = buttonW + GAP;
 
         toggle(left, row1, () -> cfg.category.title,
-                () -> cfg.category = cfg.category.next());
+                () -> {
+                    cfg.category = cfg.category.next();
+                    cfg.fixBasis();
+                });
         toggle(left + step, row1, () -> cfg.basis.shortLabel(cfg.category, cfg.hybridSplit),
-                () -> cfg.basis = cfg.basis.next());
+                () -> cfg.basis = cfg.basis.next(cfg.category));
         toggle(left + 2 * step, row1, () -> cfg.priceMode.displayName,
                 () -> cfg.priceMode = cfg.priceMode == PriceMode.INSTA_SELL ? PriceMode.SELL_OFFER : PriceMode.INSTA_SELL);
         toggle(left + 3 * step, row1, () -> cfg.compact ? "Compact" : "Detailed",
@@ -97,6 +101,9 @@ public final class HudEditorScreen extends Screen {
                     cfg.counterX = 0.01;
                     cfg.counterY = 0.60;
                     cfg.counterScale = 1.0f;
+                    cfg.moneyX = 0.01;
+                    cfg.moneyY = 0.72;
+                    cfg.moneyScale = 1.0f;
                 });
         addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose())
                 .bounds(left + 3 * step, row3, buttonW, BUTTON_H)
@@ -147,14 +154,36 @@ public final class HudEditorScreen extends Screen {
             setRect(counterRect, -100, -100, 0, 0);
         }
 
+        if (cfg.moneyEnabled) {
+            GemHud.Layout money = MoneyHud.layout(this.font, cfg, true);
+            int[] yp = MoneyHud.position(cfg, money, this.width, this.height);
+            setRect(moneyRect, yp[0], yp[1], Math.round(money.width() * cfg.moneyScale), Math.round(money.height() * cfg.moneyScale));
+            drawBox(g, moneyRect, dragging == Target.MONEY || (dragging == null && targetAt(mouseX, mouseY) == Target.MONEY));
+            GemHud.draw(g, this.font, money, moneyRect[0], moneyRect[1], cfg.moneyScale);
+        } else {
+            setRect(moneyRect, -100, -100, 0, 0);
+        }
+
         Target t = dragging != null ? dragging : targetAt(mouseX, mouseY);
-        float shown = t == Target.COUNTER ? cfg.counterScale : cfg.scale;
+        float shown = scaleOf(t);
         String info = "Drag to move  ·  Scroll to scale (%.2fx)  ·  Right-click to reset scale".formatted(shown);
         g.centeredText(this.font, info, this.width / 2, 6, GemHud.LABEL);
-        double px = t == Target.COUNTER ? cfg.counterX : cfg.hudX;
-        double py = t == Target.COUNTER ? cfg.counterY : cfg.hudY;
+        double px = switch (t == null ? Target.MAIN : t) {
+            case COUNTER -> cfg.counterX;
+            case MONEY -> cfg.moneyX;
+            default -> cfg.hudX;
+        };
+        double py = switch (t == null ? Target.MAIN : t) {
+            case COUNTER -> cfg.counterY;
+            case MONEY -> cfg.moneyY;
+            default -> cfg.hudY;
+        };
         String pos2 = "%s  x %.1f%%  y %.1f%%  ·  %dx%d GUI px".formatted(
-                t == Target.COUNTER ? "Counter" : "Panel", px * 100, py * 100, this.width, this.height);
+                switch (t == null ? Target.MAIN : t) {
+                    case COUNTER -> "Counter";
+                    case MONEY -> "Money/h";
+                    default -> "Panel";
+                }, px * 100, py * 100, this.width, this.height);
         g.centeredText(this.font, pos2, this.width / 2, 18, GemHud.DIM);
 
         super.extractRenderState(g, mouseX, mouseY, partialTick); // buttons on top
@@ -180,15 +209,37 @@ public final class HudEditorScreen extends Screen {
         return x >= r[0] - 2 && x <= r[0] + r[2] + 2 && y >= r[1] - 2 && y <= r[1] + r[3] + 2;
     }
 
-    /** The counter sits on top if the two overlap. */
+    private float scaleOf(Target t) {
+        if (t == null) return cfg.scale;
+        return switch (t) {
+            case COUNTER -> cfg.counterScale;
+            case MONEY -> cfg.moneyScale;
+            default -> cfg.scale;
+        };
+    }
+
+    private void setScale(Target t, float v) {
+        switch (t) {
+            case COUNTER -> cfg.counterScale = v;
+            case MONEY -> cfg.moneyScale = v;
+            default -> cfg.scale = v;
+        }
+    }
+
+    /** The small elements sit on top if they overlap the panel. */
     private Target targetAt(double x, double y) {
+        if (cfg.moneyEnabled && isOver(moneyRect, x, y)) return Target.MONEY;
         if (cfg.counterEnabled && isOver(counterRect, x, y)) return Target.COUNTER;
         if (isOver(mainRect, x, y)) return Target.MAIN;
         return null;
     }
 
     private int[] rect(Target t) {
-        return t == Target.COUNTER ? counterRect : mainRect;
+        return switch (t) {
+            case COUNTER -> counterRect;
+            case MONEY -> moneyRect;
+            default -> mainRect;
+        };
     }
 
     @Override
@@ -203,7 +254,7 @@ public final class HudEditorScreen extends Screen {
             return true;
         }
         if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
-            if (t == Target.COUNTER) cfg.counterScale = 1.0f; else cfg.scale = 1.0f;
+            setScale(t, 1.0f);
             return true;
         }
         return false;
@@ -219,6 +270,9 @@ public final class HudEditorScreen extends Screen {
             if (dragging == Target.COUNTER) {
                 cfg.counterX = x / this.width;
                 cfg.counterY = y / this.height;
+            } else if (dragging == Target.MONEY) {
+                cfg.moneyX = x / this.width;
+                cfg.moneyY = y / this.height;
             } else {
                 cfg.hudX = x / this.width;
                 cfg.hudY = y / this.height;
@@ -242,10 +296,10 @@ public final class HudEditorScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         Target t = dragging != null ? dragging : targetAt(mouseX, mouseY);
         if (scrollY != 0 && t != null) {
-            float current = t == Target.COUNTER ? cfg.counterScale : cfg.scale;
+            float current = scaleOf(t);
             float next = Math.clamp(Math.round((current + (float) Math.signum(scrollY) * SCROLL_STEP) * 10f) / 10f,
                     GemTrackerConfig.MIN_SCALE, GemTrackerConfig.MAX_SCALE);
-            if (t == Target.COUNTER) cfg.counterScale = next; else cfg.scale = next;
+            setScale(t, next);
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);

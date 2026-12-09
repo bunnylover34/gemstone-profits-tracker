@@ -12,8 +12,10 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -23,7 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
- * Fetches every tracked snapshot (6 items × 2 tiers = 12) from Coflnet on a single background thread.
+ * Fetches every tracked snapshot (6 items × 2 tiers, plus the 2 metal keys and the key handle = 15) from Coflnet on a single background thread.
  *
  * <p>All requests (scheduled and manual) run on one single-threaded executor, so they are strictly
  * sequential and never overlap. A sliding-window limiter keeps us well under Coflnet's
@@ -79,6 +81,23 @@ public final class PriceFetcher {
         return fetching.get();
     }
 
+    /** Every product the mod prices: both tiers of each item, the metal keys and the key handle. */
+    private static List<String> allTags() {
+        List<String> tags = new ArrayList<>();
+        for (Commodity item : Commodity.values()) {
+            for (Tier tier : Tier.values()) tags.add(item.tag(tier));
+        }
+        for (Commodity item : Commodity.values()) {
+            if (item.hasKey()) tags.add(item.keyTag());
+        }
+        tags.add(Commodity.HANDLE_TAG);
+        return tags;
+    }
+
+    public BazaarPrice get(String tag) {
+        return prices.get(tag);
+    }
+
     public BazaarPrice get(Commodity item, Tier tier) {
         return prices.get(item.tag(tier));
     }
@@ -108,18 +127,15 @@ public final class PriceFetcher {
         int total = 0;
         String error = null;
         try {
-            for (Commodity item : Commodity.values()) {
-                for (Tier tier : Tier.values()) {
-                    total++;
-                    String tag = item.tag(tier);
-                    try {
-                        BazaarPrice price = fetchOne(tag);
-                        prices.put(tag, price); // publish progressively so the HUD fills in quickly
-                        ok++;
-                    } catch (Exception e) {
-                        error = tag + ": " + e.getMessage();
-                        GemTrackerClient.LOGGER.warn("[Price Comparison] Failed to fetch {}", tag, e);
-                    }
+            for (String tag : allTags()) {
+                total++;
+                try {
+                    BazaarPrice price = fetchOne(tag);
+                    prices.put(tag, price); // publish progressively so the HUD fills in quickly
+                    ok++;
+                } catch (Exception e) {
+                    error = tag + ": " + e.getMessage();
+                    GemTrackerClient.LOGGER.warn("[Price Comparison] Failed to fetch {}", tag, e);
                 }
             }
             if (ok > 0) lastSuccess = Instant.now();

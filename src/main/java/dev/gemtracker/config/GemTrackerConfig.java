@@ -6,6 +6,7 @@ import dev.gemtracker.GemTrackerClient;
 import dev.gemtracker.data.Basis;
 import dev.gemtracker.data.BazaarPrice.PriceMode;
 import dev.gemtracker.data.Category;
+import dev.gemtracker.data.MoneyForm;
 import dev.gemtracker.hud.Visibility;
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -44,6 +45,17 @@ public final class GemTrackerConfig {
     public double counterX = 0.01;
     public double counterY = 0.60;
     public float counterScale = 1.0f;
+
+    /** The coins-per-hour line: plain white "56.7M/h", its own position, scale and Show setting. */
+    public boolean moneyEnabled = true;
+    public Visibility moneyVisibility = Visibility.ALWAYS;
+    public double moneyX = 0.01;
+    public double moneyY = 0.72;
+    public float moneyScale = 1.0f;
+    /** Sell Offer or Insta-Sell prices. */
+    public PriceMode moneyPrice = PriceMode.SELL_OFFER;
+    /** Value your items as Enchanted/Fine, Refined/Flawless or Keys. */
+    public MoneyForm moneyForm = MoneyForm.ENCHANTED;
 
     public Category category = Category.MF_GEMS;
     public Basis basis = Basis.LOW;
@@ -93,17 +105,29 @@ public final class GemTrackerConfig {
         }
     }
 
+    /** Keys exist for metals only: fall back to the lower tier when the category has none. */
+    public void fixBasis() {
+        if (basis != null && category != null && !basis.supports(category)) basis = Basis.LOW;
+    }
+
     private void sanitize() {
         hudX = clamp01(hudX);
         hudY = clamp01(hudY);
         counterX = clamp01(counterX);
         counterY = clamp01(counterY);
+        moneyX = clamp01(moneyX);
+        moneyY = clamp01(moneyY);
+        if (!(moneyScale >= MIN_SCALE && moneyScale <= MAX_SCALE)) moneyScale = 1.0f;
+        if (moneyVisibility == null) moneyVisibility = Visibility.ALWAYS;
+        if (moneyPrice == null) moneyPrice = PriceMode.SELL_OFFER;
+        if (moneyForm == null) moneyForm = MoneyForm.ENCHANTED;
         if (!(counterScale >= MIN_SCALE && counterScale <= MAX_SCALE)) counterScale = 1.0f;
         if (!(scale >= MIN_SCALE && scale <= MAX_SCALE)) scale = Math.clamp(Float.isNaN(scale) ? 1f : scale, MIN_SCALE, MAX_SCALE);
         if (category == null) category = Category.MF_GEMS;
         if (visibility == null) visibility = Visibility.INVENTORY;
         if (counterVisibility == null) counterVisibility = Visibility.ALWAYS;
         if (basis == null) basis = Basis.LOW;
+        fixBasis();
         hybridSplit = Math.clamp(hybridSplit, 0, 100);
         if (priceMode == null) priceMode = PriceMode.INSTA_SELL;
         decimals = Math.clamp(decimals, 0, 2);

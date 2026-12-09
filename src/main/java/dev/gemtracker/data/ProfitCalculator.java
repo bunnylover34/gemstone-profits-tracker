@@ -29,6 +29,26 @@ public final class ProfitCalculator {
         return price > 0 ? price : Double.NaN;
     }
 
+    /** Price of an arbitrary Bazaar product (a key or the handle), or NaN if it isn't loaded. */
+    private static double product(PriceFetcher prices, String tag, PriceMode mode) {
+        BazaarPrice p = tag == null ? null : prices.get(tag);
+        if (p == null) return Double.NaN;
+        double price = p.get(mode);
+        return price > 0 ? price : Double.NaN;
+    }
+
+    /**
+     * Net coins per Enchanted metal when forging keys: {@code (key * (1 - tax) - handle) / 192}. The
+     * handle is bought, so it is charged at the instant-buy price and carries no tax.
+     */
+    private static double keysNetPerLow(PriceFetcher prices, Commodity c, PriceMode mode, double taxPercent) {
+        if (!c.hasKey()) return Double.NaN;
+        double key = product(prices, c.keyTag(), mode);
+        BazaarPrice handle = prices.get(Commodity.HANDLE_TAG);
+        if (Double.isNaN(key) || handle == null || handle.buyPrice() <= 0) return Double.NaN;
+        return (key * (1.0 - taxPercent / 100.0) - handle.buyPrice()) / Commodity.KEY_ENCHANTED;
+    }
+
     private static double highPerLow(PriceFetcher prices, Commodity c, PriceMode mode) {
         return single(prices, c, Tier.HIGH, mode) / c.category.ratio;
     }
@@ -46,12 +66,31 @@ public final class ProfitCalculator {
                 double s = splitPercent / 100.0;
                 yield (1.0 - s) * low + s * high;
             }
+            // Before the handle cost: key price spread over its 192 Enchanted. Use netPerLow for real value.
+            case KEYS -> product(prices, c.keyTag(), mode) / Commodity.KEY_ENCHANTED;
         };
     }
 
     public static double netPerLow(PriceFetcher prices, Commodity c, Basis basis, PriceMode mode,
                                    double taxPercent, int splitPercent) {
+        if (basis == Basis.KEYS) return keysNetPerLow(prices, c, mode, taxPercent);
         return grossPerLow(prices, c, basis, mode, splitPercent) * (1.0 - taxPercent / 100.0);
+    }
+
+    /**
+     * Coins per hour for everything {@code ratePerHour} says you collect, valued in one form. Items
+     * whose prices aren't loaded yet are skipped.
+     */
+    public static double moneyPerHour(PriceFetcher prices, MoneyForm form, PriceMode mode, double taxPercent, int splitPercent,
+                                      java.util.function.ToDoubleFunction<Commodity> ratePerHour) {
+        double total = 0;
+        for (Commodity c : Commodity.values()) {
+            double rate = ratePerHour.applyAsDouble(c);
+            if (rate <= 0) continue;
+            double value = netPerLow(prices, c, form.basis(c), mode, taxPercent, splitPercent);
+            if (!Double.isNaN(value)) total += rate * value;
+        }
+        return total;
     }
 
     /** One item's value under a given basis + price mode. */
@@ -93,6 +132,8 @@ public final class ProfitCalculator {
             double low = netPerLow(prices, c, Basis.LOW, mode, taxPercent, 0);
             double high = netPerLow(prices, c, Basis.HIGH, mode, taxPercent, 100);
             double best = Double.isNaN(low) ? high : Double.isNaN(high) ? low : Math.max(low, high);
+            double keys = netPerLow(prices, c, Basis.KEYS, mode, taxPercent, 0);
+            if (!Double.isNaN(keys) && (Double.isNaN(best) || keys > best)) best = keys;
             list.add(new Entry(c, best));
         }
         return finish(list);
@@ -121,7 +162,12 @@ public final class ProfitCalculator {
      * @param diffPercent  diffPerLow as a percentage of low
      */
     public record CraftComparison(double low, double high, double hybrid, double diffPerLow,
-                                  double diffPerHigh, double diffPercent) {
+                                  double diffPerHigh, double diffPercent, double keys) {
+        /** NaN for gems, or while the key prices are loading. */
+        public boolean hasKeys() {
+            return !Double.isNaN(keys);
+        }
+
         public boolean loaded() {
             return !Double.isNaN(diffPerLow);
         }
@@ -138,6 +184,7 @@ public final class ProfitCalculator {
         double hybrid = netPerLow(prices, c, Basis.HYBRID, mode, taxPercent, splitPercent);
         double diff = high - low;
         double pct = low > 0 ? diff / low * 100.0 : Double.NaN;
-        return new CraftComparison(low, high, hybrid, diff, diff * c.category.ratio, pct);
+        double keys = netPerLow(prices, c, Basis.KEYS, mode, taxPercent, splitPercent);
+        return new CraftComparison(low, high, hybrid, diff, diff * c.category.ratio, pct, keys);
     }
 }
