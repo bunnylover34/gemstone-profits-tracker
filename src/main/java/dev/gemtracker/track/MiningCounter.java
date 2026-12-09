@@ -17,14 +17,18 @@ import java.util.Map;
  *
  * <p>Amounts come from the {@code [Sacks]} chat messages. The clock only runs while you are mining:
  * it stops {@link #OUTSIDE_TIMEOUT_MS} after you last broke/hit a block (or last received a tracked
- * item), or {@link #SHAFT_TIMEOUT_MS} when you are in a Glacite Mineshaft, and resumes as soon as
+ * item, from a sack message or straight into your inventory), or {@link #SHAFT_TIMEOUT_MS} when you are in a Glacite Mineshaft, and resumes as soon as
  * you mine again. All methods run on the client thread.
  */
 public final class MiningCounter {
     public static final long OUTSIDE_TIMEOUT_MS = 5_000;
     public static final long SHAFT_TIMEOUT_MS = 15_000;
     /** Don't divide by less than this, so the first drop doesn't show an absurd rate. */
-    private static final long MIN_WINDOW_MS = 5_000;
+    private static final long MIN_WINDOW_MS = 30_000;
+    /** One drop/message worth more than this many lower-tier units is a bulk transfer, not mining. */
+    private static final double MAX_SINGLE_EVENT = 5_000;
+    /** An inventory increase right after a decrease of the same item is a resync/move, not a drop. */
+    private static final long RESTORE_WINDOW_MS = 5_000;
     private static final long MAX_TICK_STEP_MS = 250;
 
     private static final Map<Commodity, Double> totals = new EnumMap<>(Commodity.class);
@@ -49,8 +53,65 @@ public final class MiningCounter {
             debug("sack message -> " + (added.isEmpty() ? "no tracked items" : added));
         }
         if (added.isEmpty()) return;
-        added.forEach((c, v) -> totals.merge(c, v, Double::sum));
-        touch(); // a drop means you were mining: resume the clock
+        boolean any = false;
+        for (Map.Entry<Commodity, Double> e : added.entrySet()) any |= credit(e.getKey(), e.getValue(), "sack");
+        if (any) touch(); // a drop means you were mining: resume the clock
+    }
+
+    /** Adds to the totals unless it looks like a bulk transfer. Returns whether it was counted. */
+    private static boolean credit(Commodity c, double units, String source) {
+        if (units <= 0) return false;
+        if (units > MAX_SINGLE_EVENT) {
+            debug(source + ": ignored " + c + " +" + Math.round(units) + " (too big for one drop, bulk transfer?)");
+            return false;
+        }
+        totals.merge(c, units, Double::sum);
+        debug(source + ": +" + Math.round(units * 100) / 100.0 + " " + c);
+        return true;
+    }
+
+    // Mob drops, corpse loot and anything else that lands straight in the inventory (not a sack).
+    private static final Map<Commodity, Double> invLast = new EnumMap<>(Commodity.class);
+    private static final Map<Commodity, Double> invMissing = new EnumMap<>(Commodity.class);
+    private static long invMissingAt;
+    private static boolean invReady;
+
+    private static Map<Commodity, Double> scanInventory(Minecraft mc) {
+        Map<Commodity, Double> out = new EnumMap<>(Commodity.class);
+        var inv = mc.player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            var stack = inv.getItem(i);
+            if (stack.isEmpty()) continue;
+            SackParser.Match m = SackParser.match(stack.getHoverName().getString());
+            if (m != null) out.merge(m.item(), stack.getCount() * m.lowUnitsEach(), Double::sum);
+        }
+        return out;
+    }
+
+    private static void trackInventory(Minecraft mc, long now) {
+        Map<Commodity, Double> cur = scanInventory(mc);
+        boolean countable = mc.gui.screen() == null; // chests/menus move items around: don't count those
+        if (invReady && countable) {
+            boolean any = false;
+            for (Commodity c : Commodity.values()) {
+                double d = cur.getOrDefault(c, 0.0) - invLast.getOrDefault(c, 0.0);
+                if (Math.abs(d) < 1e-9) continue;
+                if (d < 0) {
+                    invMissing.merge(c, -d, Double::sum);
+                    invMissingAt = now;
+                } else {
+                    double missing = now - invMissingAt <= RESTORE_WINDOW_MS ? invMissing.getOrDefault(c, 0.0) : 0;
+                    double used = Math.min(missing, d);
+                    if (used > 0) invMissing.put(c, missing - used);
+                    any |= credit(c, d - used, "inventory");
+                }
+            }
+            if (any) touch();
+        }
+        if (now - invMissingAt > RESTORE_WINDOW_MS) invMissing.clear();
+        invLast.clear();
+        invLast.putAll(cur);
+        invReady = true;
     }
 
     /** Call every client tick. */
@@ -59,7 +120,11 @@ public final class MiningCounter {
         long step = lastTick == 0 ? 0 : Math.min(now - lastTick, MAX_TICK_STEP_MS);
         lastTick = now;
 
-        if (mc.player == null || mc.level == null) return;
+        if (mc.player == null || mc.level == null) {
+            invReady = false;
+            return;
+        }
+        trackInventory(mc, now);
         if (++ticks % 20 == 0) updateArea(mc);
 
         boolean mining = mc.gui.screen() == null
@@ -133,6 +198,7 @@ public final class MiningCounter {
         totals.clear();
         activeMillis = 0;
         lastActivity = Long.MIN_VALUE;
+        invMissing.clear();
     }
 
     // ---------------------------------------------------------------------------------------------

@@ -80,6 +80,9 @@ right = 3. Java copies these values into the compiled classes.
   converted: 160 raw = 1 Enchanted, 80 Rough = 1 Flawed, and so on). Amounts come from Hypixel's
   `[Sacks]` chat messages, and the clock only runs while you mine: it stops 5 seconds after you last
   hit a block (15 seconds inside a Glacite Mineshaft) and restarts when you mine or a drop arrives.
+  Items that land straight in your inventory (mineshaft mob drops, corpse loot) are counted too. To avoid
+  spikes, the rate uses at least a 30-second window, and any single gain above 5,000 Enchanted/Fine
+  units is ignored as a bulk transfer; an item leaving and returning within 5s is not counted as a drop.
   Drag it separately in `/tracker`. It stays hidden until something has been collected.
 - **Money per hour:** a plain white `<coins>/h` line (no title, no icon) that turns the counter's rates
   into coins. Choose the value form (*Enchanted*, *Refined* or *Keys*) and the price (*Sell Offer* or
