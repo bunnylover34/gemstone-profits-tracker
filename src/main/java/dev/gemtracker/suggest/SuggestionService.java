@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -60,12 +61,12 @@ public final class SuggestionService {
     /** Market data gathered for one item. */
     public record Market(String tag, String name, PriceMode mode, PriceHistory history, PriceHistory.Stats stats,
                          PriceHistory.Stats otherStats, ElectionInfo election, String electionError,
-                         Instant now, QuickRead quick) {
+                         Instant now, QuickRead quick, Outlook outlook) {
     }
 
     /** The AI's structured answer (fields may be empty if it didn't follow the format). */
     public record AiVerdict(Verdict verdict, String sellWhen, String peakReason, String reasoning,
-                            String confidence, double targetPrice, String rawText,
+                            String confidence, double targetPrice, Outlook.Direction outlook, String outlookReason, String rawText,
                             List<AiClient.Source> sources, boolean searched) {
     }
 
@@ -131,6 +132,46 @@ public final class SuggestionService {
         return true;
     }
 
+    /** One compact line per item for {@code /suggest metals}. Runs sequentially on the background thread. */
+    public record Row(String tag, String name, Outlook outlook, double current, double change24h, double vsAvg30d) {
+    }
+
+    public interface OverviewListener {
+        void rows(List<Row> rows);
+
+        void error(String message);
+    }
+
+    public boolean overview(List<String> tags, PriceMode mode, OverviewListener listener) {
+        if (!busy.compareAndSet(false, true)) return false;
+        executor.execute(() -> {
+            try {
+                Instant now = Instant.now();
+                ElectionInfo election = null;
+                try {
+                    election = election();
+                } catch (Exception e) {
+                    GemTrackerClient.LOGGER.warn("[Price Comparison] Election fetch failed", e);
+                }
+                List<Row> rows = new ArrayList<>();
+                for (String tag : tags) {
+                    PriceHistory h = history(tag);
+                    if (h.isEmpty()) continue;
+                    PriceHistory.Stats st = h.stats(mode, 0, now);
+                    rows.add(new Row(tag, SuggestItems.displayName(tag), Outlook.compute(st, h, election, now),
+                            st.current(), st.change24hPercent(), st.vsAvg30dPercent()));
+                }
+                listener.rows(rows);
+            } catch (Exception e) {
+                GemTrackerClient.LOGGER.warn("[Price Comparison] /suggest overview failed", e);
+                listener.error(e.getMessage() == null ? e.toString() : e.getMessage());
+            } finally {
+                busy.set(false);
+            }
+        });
+        return true;
+    }
+
     private void run(String tag, PriceMode mode, double[] livePrices, AiSettings ai, double taxPercent, Listener listener) throws Exception {
         Instant now = Instant.now();
         PriceHistory history = history(tag);
@@ -156,7 +197,7 @@ public final class SuggestionService {
 
         QuickRead quick = quickRead(stats, election, now);
         Market market = new Market(tag, SuggestItems.displayName(tag), mode, history, stats, otherStats,
-                election, electionError, now, quick);
+                election, electionError, now, quick, Outlook.compute(stats, history, election, now));
         listener.market(market);
 
         if (ai == null || !ai.hasKey()) return;
@@ -289,6 +330,12 @@ public final class SuggestionService {
             p.append(hour.format(pt.time())).append(": ").append(fmt(pt.sell())).append(" / ").append(fmt(pt.buy())).append('\n');
         }
 
+        p.append("\n## Rule-based outlook (heuristic from the data above): ").append(m.outlook().direction().label)
+                .append(" (score ").append(m.outlook().score()).append(")\n");
+        for (Outlook.Signal sig : m.outlook().signals()) p.append(sig.rise() ? "  + " : "  - ").append(sig.text()).append('\n');
+        String context = itemContext(m.tag());
+        if (!context.isEmpty()) p.append("\n## About this item\n").append(context).append('\n');
+
         p.append("\n## Politics (live from the Hypixel API)\n");
         ElectionInfo e = m.election();
         if (e == null) {
@@ -339,14 +386,29 @@ public final class SuggestionService {
                 update announcements and mayor news relevant to this item, and use them.
                 2. Using the upcoming/ongoing events, the election and any announced updates, say whether to sell now or, if not, \
                 roughly when (a real date/time window or a trigger such as "after the mayor changes on <date>").
-                3. Be concrete and honest about uncertainty. Don't invent update names: if you don't know, say so.
+                3. Predict the price outlook for roughly the next 1-7 days: STABLE (stays within a few percent), RISE, DROP, \
+                or HEAVY DROP (a fall of 15% or more), and give the main reasons. Use the supply/volume data, the trend and \
+                everything above. Weigh the rule-based outlook below, but disagree with it if you have good reason.
+                4. Be concrete and honest about uncertainty. Don't invent update names: if you don't know, say so.
 
                 Reply with ONLY one JSON object, no markdown, in this exact shape:
                 {"verdict":"SELL NOW|HOLD|SELL LATER","sell_when":"short timing advice","peak_reason":"1-2 sentences",\
-                "reasoning":"2-4 sentences","confidence":"low|medium|high","target_price":number or null}
+                "outlook":"STABLE|RISE|DROP|HEAVY DROP","outlook_reason":"1-2 sentences","reasoning":"2-4 sentences","confidence":"low|medium|high","target_price":number or null}
                 Keep every text field under 300 characters.
                 """);
         return p.toString();
+    }
+
+    /** Extra background for the AI so it reasons about the right supply and demand drivers. */
+    static String itemContext(String tag) {
+        if (tag.contains("UMBER") || tag.contains("TUNGSTEN")) {
+            return "Umber and Tungsten are Dwarven Metals mined mostly in the Glacite Mineshafts and Dwarven Mines. "
+                    + "Enchanted = 160 raw; Refined = 160 Enchanted forged for 1 hour; Umber/Tungsten Keys are forged from 192 "
+                    + "Enchanted plus a Bejeweled Handle (30 seconds) and unlock Glacite Mineshaft/corpse rewards, so key demand pulls on Enchanted. "
+                    + "Supply rises with mining events (Mining Fiesta, Cole-style perks, Mineshaft updates) and when many players switch to metal grinding. "
+                    + "Demand comes from forge/key crafting and collection-type uses.";
+        }
+        return "";
     }
 
     private static void appendStats(StringBuilder p, PriceHistory.Stats s, DateTimeFormatter day) {
@@ -381,12 +443,12 @@ public final class SuggestionService {
                     }
                 }
                 return new AiVerdict(Verdict.parse(str(o, "verdict")), str(o, "sell_when"), str(o, "peak_reason"),
-                        str(o, "reasoning"), str(o, "confidence"), target, text, reply.sources(), reply.searched());
+                        str(o, "reasoning"), str(o, "confidence"), target, Outlook.Direction.parse(str(o, "outlook")), str(o, "outlook_reason"), text, reply.sources(), reply.searched());
             } catch (Exception ignored) {
                 // fall through to the raw text
             }
         }
-        return new AiVerdict(Verdict.NO_SIGNAL, "", "", "", "", 0, text, reply.sources(), reply.searched());
+        return new AiVerdict(Verdict.NO_SIGNAL, "", "", "", "", 0, null, "", text, reply.sources(), reply.searched());
     }
 
     private static String str(JsonObject o, String key) {

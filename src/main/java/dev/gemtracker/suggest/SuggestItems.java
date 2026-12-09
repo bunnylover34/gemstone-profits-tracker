@@ -26,6 +26,9 @@ public final class SuggestItems {
             s.add("enchanted_" + metal);
             s.add("refined_" + metal);
         }
+        s.add("metals");
+        s.add("umber_key");
+        s.add("tungsten_key");
         s.add("glacite");
         s.add("enchanted_glacite");
         SUGGESTIONS = List.copyOf(s);

@@ -84,6 +84,11 @@ right = 3. Java copies these values into the compiled classes.
   spikes, the rate uses at least a 30-second window, and any single gain above 5,000 Enchanted/Fine
   units is ignored as a bulk transfer; an item leaving and returning within 5s is not counted as a drop.
   Drag it separately in `/tracker`. It stays hidden until something has been collected.
+- **Price outlook:** `/suggest <item>` now ends its data block with an **Outlook** (STABLE / RISE / DROP /
+  HEAVY DROP) and the signals behind it: distance from the 30d average, 24h momentum, trend, sell volume
+  (supply), mining mayor perks, upcoming mayor change and Mining Fiesta. With an AI key it adds its own
+  outlook. `/suggest metals` gives one line per Enchanted, Refined and Key for both metals (hover for the
+  reasons). It is a heuristic from market data, not a guarantee.
 - **Money per hour:** a plain white `<coins>/h` line (no title, no icon) that turns the counter's rates
   into coins. Choose the value form (*Enchanted*, *Refined* or *Keys*) and the price (*Sell Offer* or
   *Insta-Sell*) in settings or with `/tracker money form <enchanted|refined|keys>`,

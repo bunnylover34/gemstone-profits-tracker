@@ -12,6 +12,7 @@ import dev.gemtracker.data.Tier;
 import dev.gemtracker.suggest.AiSettings;
 import dev.gemtracker.suggest.ElectionInfo;
 import dev.gemtracker.suggest.AiClient;
+import dev.gemtracker.suggest.Outlook;
 import dev.gemtracker.suggest.PriceHistory;
 import dev.gemtracker.suggest.SkyblockCalendar;
 import dev.gemtracker.suggest.SuggestItems;
@@ -68,8 +69,9 @@ public final class SuggestCommands {
 
     public static void register(CommandDispatcher<FabricClientCommandSource> dispatcher) {
         dispatcher.register(literal("suggest")
+                .then(literal("metals").executes(ctx -> overview(ctx.getSource())))
                 .executes(ctx -> {
-                    ctx.getSource().sendFeedback(GemCommands.prefix().append(gray("Usage: /suggest <item>, e.g. /suggest fine_jade or /suggest refined_umber")));
+                    ctx.getSource().sendFeedback(GemCommands.prefix().append(gray("Usage: /suggest <item>, e.g. /suggest fine_jade or /suggest refined_umber. /suggest metals gives an outlook for every metal.")));
                     return 1;
                 })
                 .then(argument("item", StringArgumentType.greedyString())
@@ -201,6 +203,64 @@ public final class SuggestCommands {
         return 1;
     }
 
+    private static int overview(FabricClientCommandSource src) {
+        java.util.List<String> tags = new java.util.ArrayList<>();
+        for (Commodity c : Commodity.of(dev.gemtracker.data.Category.DWARVEN_METALS)) {
+            tags.add(c.tag(Tier.LOW));
+            tags.add(c.tag(Tier.HIGH));
+            if (c.hasKey()) tags.add(c.keyTag());
+        }
+        GemTrackerConfig cfg = GemTrackerClient.config();
+        boolean started = SERVICE.overview(tags, cfg.priceMode, new SuggestionService.OverviewListener() {
+            @Override
+            public void rows(java.util.List<SuggestionService.Row> rows) {
+                java.util.ArrayList<Component> out = new java.util.ArrayList<>();
+                out.add(GemCommands.prefix().append(Component.literal("Metal price outlook").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
+                        .append(gray(" · " + cfg.priceMode.displayName)));
+                for (SuggestionService.Row r : rows) {
+                    MutableComponent line = label(r.name() + ": ").append(outlookTag(r.outlook()))
+                            .append(gray("  " + coins(r.current(), cfg) + " (")).append(pct(r.change24h())).append(gray(" 24h, "))
+                            .append(pct(r.vsAvg30d())).append(gray(" vs 30d)"));
+                    out.add(line.withStyle(st -> st.withHoverEvent(new HoverEvent.ShowText(Component.literal(outlookHover(r.outlook()))))));
+                }
+                out.add(gray("  Hover a line for the reasons. Use /suggest <item> for the full read.").withStyle(ChatFormatting.ITALIC));
+                chat(out);
+            }
+
+            @Override
+            public void error(String message) {
+                chat(java.util.List.of(GemCommands.prefix().append(Component.literal(message).withStyle(ChatFormatting.RED))));
+            }
+        });
+        if (!started) {
+            src.sendError(GemCommands.prefix().append(Component.literal("Still working on the last /suggest, hang on.")));
+            return 0;
+        }
+        src.sendFeedback(GemCommands.prefix().append(gray("Checking all metals (about 10 seconds)…")));
+        return 1;
+    }
+
+    private static MutableComponent outlookTag(Outlook.Direction d) {
+        ChatFormatting color = switch (d) {
+            case RISE -> ChatFormatting.GREEN;
+            case STABLE -> ChatFormatting.WHITE;
+            case DROP -> ChatFormatting.GOLD;
+            case HEAVY_DROP -> ChatFormatting.RED;
+        };
+        return Component.literal(d.label).withStyle(color, ChatFormatting.BOLD);
+    }
+
+    private static MutableComponent outlookTag(Outlook o) {
+        return outlookTag(o.direction());
+    }
+
+    private static String outlookHover(Outlook o) {
+        StringBuilder sb = new StringBuilder("Outlook score " + o.score() + " (rule-based)");
+        if (o.signals().isEmpty()) sb.append("\nNothing unusual: no strong signal either way.");
+        for (Outlook.Signal sig : o.signals()) sb.append(sig.rise() ? "\n+ " : "\n- ").append(sig.text());
+        return sb.toString();
+    }
+
     /** Current snapshot prices if the HUD already tracks this item. */
     private static double[] livePrices(String tag) {
         for (Commodity c : Commodity.values()) {
@@ -275,6 +335,14 @@ public final class SuggestCommands {
 
         out.add(eventsLine(m));
 
+        Outlook o = m.outlook();
+        out.add(label("Outlook: ").append(outlookTag(o)).append(gray(" (next days)"))
+                .withStyle(st -> st.withHoverEvent(new HoverEvent.ShowText(Component.literal(outlookHover(o))))));
+        for (Outlook.Signal sig : o.signals()) {
+            out.add(Component.literal("    " + (sig.rise() ? "▲ " : "▼ ")).withStyle(sig.rise() ? ChatFormatting.GREEN : ChatFormatting.RED)
+                    .append(gray(sig.text())));
+        }
+
         SuggestionService.QuickRead q = m.quick();
         out.add(label("Quick read: ").append(verdict(q.verdict())));
         out.add(gray("  " + q.reason()));
@@ -343,6 +411,11 @@ public final class SuggestCommands {
             head.append(verdict(v.verdict()));
             if (!v.confidence().isEmpty()) head.append(gray(" (" + v.confidence().toLowerCase(Locale.ROOT) + " confidence)"));
             out.add(head);
+            if (v.outlook() != null) {
+                MutableComponent ol = label("Outlook: ").append(outlookTag(v.outlook()));
+                if (!v.outlookReason().isEmpty()) ol.append(gray("  " + v.outlookReason()));
+                out.add(ol);
+            }
             if (!v.sellWhen().isEmpty()) out.add(label("When: ").append(white(v.sellWhen())));
             if (v.targetPrice() > 0) out.add(label("Target: ").append(white(coins(v.targetPrice(), cfg))));
             if (!v.peakReason().isEmpty()) out.add(label("Peak reason: ").append(gray(v.peakReason())));
