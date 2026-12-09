@@ -27,7 +27,8 @@ import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
  *   <li>{@code /tracker} – open the HUD editor</li>
  *   <li>{@code /tracker refresh} – re-fetch every price now</li>
  *   <li>{@code /tracker toggle} – show / hide the HUD</li>
- *   <li>{@code /tracker counter <toggle|reset|debug>} – the items-per-hour counter</li>
+ *   <li>{@code /tracker settings} – the settings screen (every toggle in one place)</li>
+ *   <li>{@code /tracker counter <toggle|reset|debug|show>} – the items-per-hour counter</li>
  *   <li>{@code /tracker show <inventory|menus|always>} – where the HUD appears (default: inventory)</li>
  *   <li>{@code /tracker category <gems|metals>} – switch MF Gems / Dwarven Metals</li>
  *   <li>{@code /tracker split <0-100>} – hybrid split: % converted to the upper tier (default 50)</li>
@@ -57,7 +58,15 @@ public final class GemCommands {
                             .withStyle(cfg.enabled ? ChatFormatting.GREEN : ChatFormatting.RED)));
                     return 1;
                 }))
+                .then(literal("settings").executes(ctx -> {
+                    GemTrackerClient.openScreenNextTick(new dev.gemtracker.hud.SettingsScreen(null));
+                    return 1;
+                }))
                 .then(literal("counter")
+                        .then(literal("show")
+                                .then(literal("inventory").executes(ctx -> setCounterVisibility(ctx.getSource(), dev.gemtracker.hud.Visibility.INVENTORY)))
+                                .then(literal("menus").executes(ctx -> setCounterVisibility(ctx.getSource(), dev.gemtracker.hud.Visibility.MENUS)))
+                                .then(literal("always").executes(ctx -> setCounterVisibility(ctx.getSource(), dev.gemtracker.hud.Visibility.ALWAYS))))
                         .then(literal("toggle").executes(ctx -> {
                             GemTrackerConfig cfg = GemTrackerClient.config();
                             cfg.counterEnabled = !cfg.counterEnabled;
@@ -134,6 +143,18 @@ public final class GemCommands {
             case ALWAYS -> "all the time";
         };
         src.sendFeedback(prefix().append(Component.literal("HUD now shows " + where + ".").withStyle(ChatFormatting.GRAY)));
+        return 1;
+    }
+
+    private static int setCounterVisibility(FabricClientCommandSource src, dev.gemtracker.hud.Visibility v) {
+        GemTrackerConfig cfg = GemTrackerClient.config();
+        cfg.counterVisibility = v;
+        cfg.save();
+        src.sendFeedback(prefix().append(Component.literal("Counter now shows " + switch (v) {
+            case INVENTORY -> "only while your inventory is open";
+            case MENUS -> "in your inventory and any menu";
+            case ALWAYS -> "all the time";
+        } + ".").withStyle(ChatFormatting.GRAY)));
         return 1;
     }
 

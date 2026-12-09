@@ -24,10 +24,21 @@ public final class CounterHud {
     public static void extractRenderState(GuiGraphicsExtractor g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         GemTrackerConfig cfg = GemTrackerClient.config();
-        if (!cfg.counterEnabled) return;
+        if (!cfg.counterEnabled || cfg.counterVisibility != Visibility.ALWAYS) return;
         if (mc.gui.screen() instanceof HudEditorScreen) return; // the editor draws its own preview
         GemHud.Layout layout = layout(mc.font, cfg, false);
         if (layout.lines().isEmpty()) return; // nothing collected yet: stay out of the way
+        int[] pos = position(cfg, layout, g.guiWidth(), g.guiHeight());
+        GemHud.draw(g, mc.font, layout, pos[0], pos[1], cfg.counterScale);
+    }
+
+    /** Draws the counter on top of an open inventory/menu when its visibility is set to that. */
+    public static void drawOverScreen(GuiGraphicsExtractor g) {
+        Minecraft mc = Minecraft.getInstance();
+        GemTrackerConfig cfg = GemTrackerClient.config();
+        if (!cfg.counterEnabled || !cfg.counterVisibility.showsOn(mc.gui.screen())) return;
+        GemHud.Layout layout = layout(mc.font, cfg, false);
+        if (layout.lines().isEmpty()) return;
         int[] pos = position(cfg, layout, g.guiWidth(), g.guiHeight());
         GemHud.draw(g, mc.font, layout, pos[0], pos[1], cfg.counterScale);
     }

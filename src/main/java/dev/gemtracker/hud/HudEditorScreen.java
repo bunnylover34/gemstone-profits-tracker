@@ -43,8 +43,15 @@ public final class HudEditorScreen extends Screen {
     private final int[] mainRect = new int[4];
     private final int[] counterRect = new int[4];
 
+    private final Screen parent;
+
     public HudEditorScreen() {
+        this(null);
+    }
+
+    public HudEditorScreen(Screen parent) {
         super(Component.literal("Price Comparison Editor"));
+        this.parent = parent;
     }
 
     @Override
@@ -79,10 +86,9 @@ public final class HudEditorScreen extends Screen {
         toggle(left + 3 * step, row2, () -> GemTrackerClient.prices().isFetching() ? "Refreshing…" : "Refresh",
                 () -> GemTrackerClient.refresh(true));
 
-        toggle(left, row3, () -> cfg.counterEnabled ? "Counter: On" : "Counter: Off",
-                () -> cfg.counterEnabled = !cfg.counterEnabled);
-        toggle(left + step, row3, () -> cfg.visibility.buttonLabel,
-                () -> cfg.visibility = cfg.visibility.next());
+        addRenderableWidget(Button.builder(Component.literal("Settings…"), b -> this.minecraft.gui.setScreen(new SettingsScreen(this)))
+                .bounds(left, row3, buttonW, BUTTON_H)
+                .build());
         toggle(left + 2 * step, row3, () -> "Reset",
                 () -> {
                     cfg.hudX = 0.01;
@@ -253,6 +259,6 @@ public final class HudEditorScreen extends Screen {
     @Override
     public void onClose() {
         cfg.save();
-        super.onClose();
+        this.minecraft.gui.setScreen(parent);
     }
 }

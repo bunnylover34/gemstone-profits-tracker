@@ -49,7 +49,10 @@ public final class GemTrackerClient implements ClientModInitializer {
         // Registered for every screen; drawOverScreen checks the current visibility setting each frame.
         ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
             if (screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) {
-                ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, delta) -> GemHud.drawOverScreen(g));
+                ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, delta) -> {
+                    GemHud.drawOverScreen(g);
+                    CounterHud.drawOverScreen(g);
+                });
             }
         });
 

@@ -81,10 +81,13 @@ right = 3. Java copies these values into the compiled classes.
   `[Sacks]` chat messages, and the clock only runs while you mine: it stops 5 seconds after you last
   hit a block (15 seconds inside a Glacite Mineshaft) and restarts when you mine or a drop arrives.
   Drag it separately in `/tracker`. It stays hidden until something has been collected.
-- **Shows up only in your inventory** by default: press E and the comparison appears on top of the
-  inventory, then disappears when you close it. Change this with the **Show** button in `/tracker` or
-  `/tracker show <inventory|menus|always>`. `menus` also covers chests and SkyBlock menus such as the
-  Bazaar, and `always` makes it a normal on-screen HUD.
+- **Settings screen:** `/tracker settings` (or **Settings...** in the editor) opens a vanilla-style screen
+  with every switch in one place: panel and counter on/off, items, basis, price mode, layout, hybrid
+  split, number format, decimals, Bazaar tax, and AI web search.
+- **Each element has its own "Show" setting:** *Inventory* (only while your inventory is open),
+  *Menus* (inventory plus chests and SkyBlock menus such as the Bazaar) or *Always*. The comparison
+  panel defaults to Inventory and the counter to Always. Also available as
+  `/tracker show <inventory|menus|always>` and `/tracker counter show <inventory|menus|always>`.
 - **Windowed scaling:** the HUD position is stored as a fraction (0.0-1.0) of the GUI-scaled window, so it
   stays in the same place at any GUI scale or window size.
 
@@ -100,8 +103,10 @@ right = 3. Java copies these values into the compiled classes.
 |---|---|
 | `/tracker` | Opens the HUD editor |
 | `/tracker refresh` | Fetches all prices now |
+| `/tracker settings` | Opens the settings screen |
 | `/tracker toggle` | Shows or hides the HUD |
 | `/tracker counter <toggle\|reset\|debug>` | Turns the counter on/off, resets it, or prints what it reads (sack messages, area) |
+| `/tracker counter show <inventory\|menus\|always>` | Where the counter appears (default: always) |
 | `/tracker show <inventory\|menus\|always>` | Where the HUD appears (default: only in your inventory) |
 | `/tracker category <gems\|metals>` | Switches between MF Gems and Dwarven Metals |
 | `/tracker split <0-100>` | Hybrid split: % converted to the upper tier (default 50) |
@@ -126,7 +131,7 @@ a guarantee.
 ```json
 {
   "enabled": true, "visibility": "INVENTORY",
-  "counterEnabled": true, "counterX": 0.01, "counterY": 0.60, "counterScale": 1.0,
+  "counterEnabled": true, "counterVisibility": "ALWAYS", "counterX": 0.01, "counterY": 0.60, "counterScale": 1.0,
   "hudX": 0.01, "hudY": 0.25, "scale": 1.0,
   "category": "MF_GEMS", "basis": "LOW", "hybridSplit": 50,
   "priceMode": "INSTA_SELL",
@@ -153,6 +158,8 @@ dev.gemtracker
 ├── track/SackParser        reads [Sacks] chat messages and converts items to Enchanted / Fine units
 ├── track/MiningCounter     items per hour, with the mining-activity clock and mineshaft timeout
 ├── hud/CounterHud          the clean counter element
+├── hud/SettingsScreen      vanilla-style settings screen (cycle buttons)
+├── hud/Visibility          inventory / menus / always
 ├── suggest/PriceHistory    Coflnet 7-day (2h) + 90-day (daily) history, averages, peaks
 ├── suggest/ElectionInfo    Hypixel mayor / minister / election, mining-perk detection
 ├── suggest/SkyblockCalendar SkyBlock date maths: mayor change, festivals

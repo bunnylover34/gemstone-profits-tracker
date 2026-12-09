@@ -39,6 +39,8 @@ public final class GemTrackerConfig {
 
     /** The items-per-hour counter: its own on-screen position (fractions of the screen) and scale. */
     public boolean counterEnabled = true;
+    /** Where the counter shows up (independent of the comparison panel): always by default. */
+    public Visibility counterVisibility = Visibility.ALWAYS;
     public double counterX = 0.01;
     public double counterY = 0.60;
     public float counterScale = 1.0f;
@@ -100,6 +102,7 @@ public final class GemTrackerConfig {
         if (!(scale >= MIN_SCALE && scale <= MAX_SCALE)) scale = Math.clamp(Float.isNaN(scale) ? 1f : scale, MIN_SCALE, MAX_SCALE);
         if (category == null) category = Category.MF_GEMS;
         if (visibility == null) visibility = Visibility.INVENTORY;
+        if (counterVisibility == null) counterVisibility = Visibility.ALWAYS;
         if (basis == null) basis = Basis.LOW;
         hybridSplit = Math.clamp(hybridSplit, 0, 100);
         if (priceMode == null) priceMode = PriceMode.INSTA_SELL;

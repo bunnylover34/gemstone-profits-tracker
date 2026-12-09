@@ -54,6 +54,10 @@ public final class SuggestCommands {
     private SuggestCommands() {
     }
 
+    public static AiSettings aiSettings() {
+        return ai;
+    }
+
     public static void init() {
         ai = AiSettings.load();
     }
