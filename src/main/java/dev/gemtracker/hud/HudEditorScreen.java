@@ -73,16 +73,15 @@ public final class HudEditorScreen extends Screen {
                     cfg.category = cfg.category.next();
                     cfg.fixBasis();
                 });
-        toggle(left + step, row1, () -> cfg.basis.shortLabel(cfg.category, cfg.hybridSplit),
+        toggle(left + step, row1, () -> cfg.basis.shortLabel(cfg.category),
                 () -> cfg.basis = cfg.basis.next(cfg.category));
         toggle(left + 2 * step, row1, () -> cfg.priceMode.displayName,
                 () -> cfg.priceMode = cfg.priceMode == PriceMode.INSTA_SELL ? PriceMode.SELL_OFFER : PriceMode.INSTA_SELL);
         toggle(left + 3 * step, row1, () -> cfg.compact ? "Compact" : "Detailed",
                 () -> cfg.compact = !cfg.compact);
 
-        // Split = share of lower-tier units converted to the upper tier. Click: +10 (wraps 100 -> 0).
-        toggle(left, row2, () -> "Split: " + cfg.hybridSplit + "%",
-                () -> cfg.hybridSplit = cfg.hybridSplit >= 100 ? 0 : Math.min(100, (cfg.hybridSplit / 10 + 1) * 10));
+        // Hybrid metal mix: Auto (your measured split) or a fixed Umber share. Click to cycle.
+        toggle(left, row2, () -> "Hybrid: " + cfg.hybridLabel(), cfg::cycleHybrid);
         toggle(left + step, row2, () -> cfg.shortNumbers ? "Numbers: 1.2k" : "Numbers: 1,234",
                 () -> cfg.shortNumbers = !cfg.shortNumbers);
         toggle(left + 2 * step, row2, () -> "Decimals: " + cfg.decimals,

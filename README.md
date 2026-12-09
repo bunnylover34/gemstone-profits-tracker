@@ -55,15 +55,18 @@ right = 3. Java copies these values into the compiled classes.
 - **Three bases** (button in the editor):
   - **Lower:** sell everything as Fine / Enchanted.
   - **Upper:** convert everything to Flawless / Refined and sell that.
-  - **Hybrid:** convert a share of your items and sell the rest as-is. The split is adjustable and
-    defaults to 50/50: `(1 - s) * lower + s * upper / ratio`.
+  - **Keys (metals):** forge keys from 192 Enchanted + a Bejeweled Handle.
+- **Hybrid metal:** a third metal next to Umber and Tungsten (panel, `/compare`, counter) for people who
+  mine both: every value is a blend of the two at your Umber/Tungsten split. By default the split is
+  measured from what you actually collected; `/tracker hybrid <0-100>` fixes it, `/tracker hybrid auto`
+  goes back to measuring.
 - **HUD:** no background, drop-shadowed text in the active font, and player-head icons with Hypixel's
   original skull textures. It ranks the items and shows the leader's lead in coins and as a
   percentage. Detailed mode also shows the other price mode and the other two bases.
 - **`/compare [gems|metals]`:** prints lower vs. upper tier for each item and price mode in chat, with a
-  verdict, the hybrid value, and hover details. It ends with the best item to mine.
+  verdict and hover details. It ends with the best item to mine.
 - **`/tracker`:** opens the editor to drag the HUD, scroll to scale it, and change the category, basis,
-  price mode, hybrid split, compact mode, number format and decimals.
+  price mode, hybrid mix, compact mode, number format and decimals.
 - **`/suggest <item>`:** should you sell or hold? Works for any Bazaar item, such as `fine_jade`,
   `flawless_amber`, `refined_umber` or `enchanted_tungsten`, with tab completion. It shows:
   - the current price, its change over 24h and against the 30-day average
@@ -89,6 +92,11 @@ right = 3. Java copies these values into the compiled classes.
   (supply), mining mayor perks, upcoming mayor change and Mining Fiesta. With an AI key it adds its own
   outlook. `/suggest metals` gives one line per Enchanted, Refined and Key for both metals (hover for the
   reasons). It is a heuristic from market data, not a guarantee.
+- **Saved averages:** the counter's totals and mining time are saved to `config/gemtracker-rates.json`
+  and never reset on their own, so the rate is a lifetime average (gems and metals each use their own mining
+  time). Use `/resetrates` after a gear upgrade. Lines only appear once you have collected that item in the
+  current session. Umber and Tungsten lines show your split, `12.3k Ench Umber/h 62%`, plus a Hybrid line
+  with both combined; MF gems show as `Fine <Gem>/h` when mined.
 - **Money per hour:** a plain white `<coins>/h` line (no title, no icon) that turns the counter's rates
   into coins. Choose the value form (*Enchanted*, *Refined* or *Keys*) and the price (*Sell Offer* or
   *Insta-Sell*) in settings or with `/tracker money form <enchanted|refined|keys>`,
@@ -99,7 +107,7 @@ right = 3. Java copies these values into the compiled classes.
   also a Basis in the panel.
 - **Settings screen** (three tabs: Panel / Counters / General): `/tracker settings` (or **Settings...** in the editor) opens a vanilla-style screen
   with every switch in one place: panel and counter on/off, items, basis, price mode, layout, hybrid
-  split, number format, decimals, Bazaar tax, and AI web search.
+  mix, number format, decimals, Bazaar tax, and AI web search.
 - **Each element has its own "Show" setting:** *Inventory* (only while your inventory is open),
   *Menus* (inventory plus chests and SkyBlock menus such as the Bazaar) or *Always*. The comparison
   panel defaults to Inventory and the counter to Always. Also available as
@@ -125,7 +133,8 @@ right = 3. Java copies these values into the compiled classes.
 | `/tracker counter show <inventory\|menus\|always>` | Where the counter appears (default: always) |
 | `/tracker show <inventory\|menus\|always>` | Where the HUD appears (default: only in your inventory) |
 | `/tracker category <gems\|metals>` | Switches between MF Gems and Dwarven Metals |
-| `/tracker split <0-100>` | Hybrid split: % converted to the upper tier (default 50) |
+| `/tracker hybrid <auto\|0-100>` | Umber share of the Hybrid metal (default: your measured split) |
+| `/resetrates` | Clear the saved per-hour averages (e.g. after a gear upgrade) |
 | `/tracker tax <percent>` | Sets the Bazaar tax (default 1.25) |
 | `/compare [gems\|metals]` | Prints the lower vs. upper tier breakdown in chat |
 | `/suggest <item>` | Price stats, peak, mayor and events, and a sell/hold verdict |
@@ -149,7 +158,7 @@ a guarantee.
   "enabled": true, "visibility": "INVENTORY",
   "counterEnabled": true, "counterVisibility": "ALWAYS", "counterX": 0.01, "counterY": 0.60, "counterScale": 1.0,
   "hudX": 0.01, "hudY": 0.25, "scale": 1.0,
-  "category": "MF_GEMS", "basis": "LOW", "hybridSplit": 50,
+  "category": "MF_GEMS", "basis": "LOW", "hybridUmber": 50, "hybridAuto": true,
   "priceMode": "INSTA_SELL",
   "compact": false, "shortNumbers": true, "decimals": 1,
   "taxPercent": 1.25
@@ -164,7 +173,7 @@ dev.gemtracker
 ├── config/GemTrackerConfig JSON config (Gson), position stored as fractions of the screen
 ├── data/Category           MF Gems / Dwarven Metals and their conversion ratios
 ├── data/Commodity          the six items, item tags, player-head icons from Base64 skin textures
-├── data/Basis, Tier        lower / upper / hybrid, and the two tiers of an item
+├── data/Basis, Tier        lower / upper / keys, and the two tiers of an item
 ├── data/BazaarPrice        snapshot record + Insta-Sell / Sell Offer modes
 ├── data/PriceFetcher       async, rate-limited, retrying Coflnet client
 ├── data/ProfitCalculator   per-Fine normalisation, tax, ranking, Fine vs. Flawless comparison

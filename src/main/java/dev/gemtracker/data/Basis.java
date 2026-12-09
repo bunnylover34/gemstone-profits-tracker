@@ -5,14 +5,12 @@ package dev.gemtracker.data;
  * <ul>
  *   <li>{@link #LOW} sell everything as the lower tier (Fine / Enchanted)</li>
  *   <li>{@link #HIGH} convert everything to the upper tier (Flawless / Refined)</li>
- *   <li>{@link #HYBRID} convert a configurable share and sell the rest as-is</li>
  *   <li>{@link #KEYS} (metals only) forge Umber/Tungsten Keys: 192 Enchanted + a Bejeweled Handle each</li>
  * </ul>
  */
 public enum Basis {
     LOW,
     HIGH,
-    HYBRID,
     KEYS;
 
     /** Keys exist for the Dwarven metals only. */
@@ -31,20 +29,18 @@ public enum Basis {
         return all.get((i + 1) % all.size());
     }
 
-    public String label(Category category, int hybridSplitPercent) {
+    public String label(Category category) {
         return switch (this) {
             case LOW -> category.lowName;
             case HIGH -> category.highPerLow();
-            case HYBRID -> "Hybrid " + (100 - hybridSplitPercent) + "/" + hybridSplitPercent;
             case KEYS -> "Keys";
         };
     }
 
-    public String shortLabel(Category category, int hybridSplitPercent) {
+    public String shortLabel(Category category) {
         return switch (this) {
             case LOW -> category.lowShort;
             case HIGH -> category.highPerLowShort();
-            case HYBRID -> "Hybrid " + (100 - hybridSplitPercent) + "/" + hybridSplitPercent;
             case KEYS -> "Keys";
         };
     }

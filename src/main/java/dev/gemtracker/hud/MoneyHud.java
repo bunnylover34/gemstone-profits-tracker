@@ -45,7 +45,7 @@ public final class MoneyHud {
     /** Coins per hour right now, or NaN while there is nothing to value. */
     public static double perHour(GemTrackerConfig cfg) {
         boolean any = false;
-        for (dev.gemtracker.data.Commodity c : dev.gemtracker.data.Commodity.values()) {
+        for (dev.gemtracker.data.Commodity c : dev.gemtracker.data.Commodity.real()) {
             if (MiningCounter.hasData(c)) {
                 any = true;
                 break;
@@ -53,7 +53,7 @@ public final class MoneyHud {
         }
         if (!any) return Double.NaN;
         double v = ProfitCalculator.moneyPerHour(GemTrackerClient.prices(), cfg.moneyForm, cfg.moneyPrice,
-                cfg.taxPercent, cfg.hybridSplit, MiningCounter::ratePerHour);
+                cfg.taxPercent, MiningCounter::overallRatePerHour);
         return v > 0 ? v : Double.NaN;
     }
 

@@ -14,8 +14,8 @@ import java.util.List;
  * <p>Bazaar tax is charged on the coins you receive when selling (both Insta-Sell and filled Sell
  * Offers), so every "net" value is {@code gross * (1 - tax)}.
  *
- * <p>The hybrid basis converts {@code splitPercent}% of your lower-tier units into the upper tier
- * and sells the rest as-is: {@code (1 - s) * low + s * high / ratio}.
+ * <p>{@link Commodity#HYBRID} is Umber and Tungsten mixed: every value for it is the blend
+ * {@code umberShare * umber + (1 - umberShare) * tungsten}.
  */
 public final class ProfitCalculator {
     private ProfitCalculator() {
@@ -49,45 +49,55 @@ public final class ProfitCalculator {
         return (key * (1.0 - taxPercent / 100.0) - handle.buyPrice()) / Commodity.KEY_ENCHANTED;
     }
 
+    /** Blend of the two metals' values; if one is missing it still works when its share is 0. */
+    private static double blend(double umberShare, double umber, double tungsten) {
+        if (Double.isNaN(umber) && umberShare <= 0) return tungsten;
+        if (Double.isNaN(tungsten) && umberShare >= 1) return umber;
+        if (Double.isNaN(umber) || Double.isNaN(tungsten)) return Double.NaN;
+        return umberShare * umber + (1.0 - umberShare) * tungsten;
+    }
+
     private static double highPerLow(PriceFetcher prices, Commodity c, PriceMode mode) {
         return single(prices, c, Tier.HIGH, mode) / c.category.ratio;
     }
 
     /** Gross coins per lower-tier unit for a basis, or NaN if any needed price is missing. */
-    public static double grossPerLow(PriceFetcher prices, Commodity c, Basis basis, PriceMode mode, int splitPercent) {
+    public static double grossPerLow(PriceFetcher prices, Commodity c, Basis basis, PriceMode mode, double umberShare) {
+        if (c.isHybrid()) {
+            return blend(umberShare, grossPerLow(prices, Commodity.UMBER, basis, mode, umberShare),
+                    grossPerLow(prices, Commodity.TUNGSTEN, basis, mode, umberShare));
+        }
         double low = single(prices, c, Tier.LOW, mode);
         double high = highPerLow(prices, c, mode);
         return switch (basis) {
             case LOW -> low;
             case HIGH -> high;
-            case HYBRID -> {
-                if (splitPercent <= 0) yield low;
-                if (splitPercent >= 100) yield high;
-                double s = splitPercent / 100.0;
-                yield (1.0 - s) * low + s * high;
-            }
             // Before the handle cost: key price spread over its 192 Enchanted. Use netPerLow for real value.
             case KEYS -> product(prices, c.keyTag(), mode) / Commodity.KEY_ENCHANTED;
         };
     }
 
     public static double netPerLow(PriceFetcher prices, Commodity c, Basis basis, PriceMode mode,
-                                   double taxPercent, int splitPercent) {
+                                   double taxPercent, double umberShare) {
+        if (c.isHybrid()) {
+            return blend(umberShare, netPerLow(prices, Commodity.UMBER, basis, mode, taxPercent, umberShare),
+                    netPerLow(prices, Commodity.TUNGSTEN, basis, mode, taxPercent, umberShare));
+        }
         if (basis == Basis.KEYS) return keysNetPerLow(prices, c, mode, taxPercent);
-        return grossPerLow(prices, c, basis, mode, splitPercent) * (1.0 - taxPercent / 100.0);
+        return grossPerLow(prices, c, basis, mode, umberShare) * (1.0 - taxPercent / 100.0);
     }
 
     /**
      * Coins per hour for everything {@code ratePerHour} says you collect, valued in one form. Items
      * whose prices aren't loaded yet are skipped.
      */
-    public static double moneyPerHour(PriceFetcher prices, MoneyForm form, PriceMode mode, double taxPercent, int splitPercent,
+    public static double moneyPerHour(PriceFetcher prices, MoneyForm form, PriceMode mode, double taxPercent,
                                       java.util.function.ToDoubleFunction<Commodity> ratePerHour) {
         double total = 0;
-        for (Commodity c : Commodity.values()) {
+        for (Commodity c : Commodity.real()) {
             double rate = ratePerHour.applyAsDouble(c);
             if (rate <= 0) continue;
-            double value = netPerLow(prices, c, form.basis(c), mode, taxPercent, splitPercent);
+            double value = netPerLow(prices, c, form.basis(c), mode, taxPercent, 0.5);
             if (!Double.isNaN(value)) total += rate * value;
         }
         return total;
@@ -107,17 +117,17 @@ public final class ProfitCalculator {
      * @param leadCoins   coins per lower-tier unit by which #1 beats #2 (NaN if fewer than 2 loaded)
      * @param leadPercent the same lead as a percentage of #2's value
      */
-    public record Ranking(List<Entry> entries, double leadCoins, double leadPercent) {
+    public record Ranking(List<Entry> entries, double leadCoins, double leadPercent, Commodity runnerUp) {
         public Entry best() {
             return entries.isEmpty() || !entries.getFirst().loaded() ? null : entries.getFirst();
         }
     }
 
     public static Ranking rank(PriceFetcher prices, Category category, Basis basis, PriceMode mode,
-                               double taxPercent, int splitPercent) {
+                               double taxPercent, double umberShare) {
         List<Entry> list = new ArrayList<>();
         for (Commodity c : category.commodities()) {
-            list.add(new Entry(c, netPerLow(prices, c, basis, mode, taxPercent, splitPercent)));
+            list.add(new Entry(c, netPerLow(prices, c, basis, mode, taxPercent, umberShare)));
         }
         return finish(list);
     }
@@ -126,13 +136,13 @@ public final class ProfitCalculator {
      * Ranks by each item's <i>best</i> selling route (max of lower tier and upper ÷ ratio): what a
      * miner earns per lower-tier unit if they always pick the better route.
      */
-    public static Ranking rankBestRoute(PriceFetcher prices, Category category, PriceMode mode, double taxPercent) {
+    public static Ranking rankBestRoute(PriceFetcher prices, Category category, PriceMode mode, double taxPercent, double umberShare) {
         List<Entry> list = new ArrayList<>();
         for (Commodity c : category.commodities()) {
-            double low = netPerLow(prices, c, Basis.LOW, mode, taxPercent, 0);
-            double high = netPerLow(prices, c, Basis.HIGH, mode, taxPercent, 100);
+            double low = netPerLow(prices, c, Basis.LOW, mode, taxPercent, umberShare);
+            double high = netPerLow(prices, c, Basis.HIGH, mode, taxPercent, umberShare);
             double best = Double.isNaN(low) ? high : Double.isNaN(high) ? low : Math.max(low, high);
-            double keys = netPerLow(prices, c, Basis.KEYS, mode, taxPercent, 0);
+            double keys = netPerLow(prices, c, Basis.KEYS, mode, taxPercent, umberShare);
             if (!Double.isNaN(keys) && (Double.isNaN(best) || keys > best)) best = keys;
             list.add(new Entry(c, best));
         }
@@ -142,13 +152,17 @@ public final class ProfitCalculator {
     private static Ranking finish(List<Entry> list) {
         list.sort(Comparator.comparingDouble((Entry e) -> e.loaded() ? -e.netPerLow() : Double.MAX_VALUE));
 
+        // The lead is the real best over the real runner-up: Hybrid always sits between the two metals.
+        List<Entry> real = list.stream().filter(e -> !e.item().isHybrid()).toList();
         double lead = Double.NaN;
         double pct = Double.NaN;
-        if (list.size() >= 2 && list.get(0).loaded() && list.get(1).loaded()) {
-            lead = list.get(0).netPerLow() - list.get(1).netPerLow();
-            pct = list.get(1).netPerLow() > 0 ? lead / list.get(1).netPerLow() * 100.0 : Double.NaN;
+        Commodity runnerUp = null;
+        if (real.size() >= 2 && real.get(0).loaded() && real.get(1).loaded()) {
+            lead = real.get(0).netPerLow() - real.get(1).netPerLow();
+            pct = real.get(1).netPerLow() > 0 ? lead / real.get(1).netPerLow() * 100.0 : Double.NaN;
+            runnerUp = real.get(1).item();
         }
-        return new Ranking(list, lead, pct);
+        return new Ranking(list, lead, pct, runnerUp);
     }
 
     /**
@@ -156,12 +170,11 @@ public final class ProfitCalculator {
      *
      * @param low          net coins from selling one lower-tier unit directly
      * @param high         net coins per lower-tier unit when converting and selling the upper tier
-     * @param hybrid       the configured split of the two
      * @param diffPerLow   high - low (positive means converting wins)
      * @param diffPerHigh  the same difference for one whole upper-tier item (diffPerLow * ratio)
      * @param diffPercent  diffPerLow as a percentage of low
      */
-    public record CraftComparison(double low, double high, double hybrid, double diffPerLow,
+    public record CraftComparison(double low, double high, double diffPerLow,
                                   double diffPerHigh, double diffPercent, double keys) {
         /** NaN for gems, or while the key prices are loading. */
         public boolean hasKeys() {
@@ -178,13 +191,12 @@ public final class ProfitCalculator {
     }
 
     public static CraftComparison compare(PriceFetcher prices, Commodity c, PriceMode mode,
-                                          double taxPercent, int splitPercent) {
-        double low = netPerLow(prices, c, Basis.LOW, mode, taxPercent, splitPercent);
-        double high = netPerLow(prices, c, Basis.HIGH, mode, taxPercent, splitPercent);
-        double hybrid = netPerLow(prices, c, Basis.HYBRID, mode, taxPercent, splitPercent);
+                                          double taxPercent, double umberShare) {
+        double low = netPerLow(prices, c, Basis.LOW, mode, taxPercent, umberShare);
+        double high = netPerLow(prices, c, Basis.HIGH, mode, taxPercent, umberShare);
         double diff = high - low;
         double pct = low > 0 ? diff / low * 100.0 : Double.NaN;
-        double keys = netPerLow(prices, c, Basis.KEYS, mode, taxPercent, splitPercent);
-        return new CraftComparison(low, high, hybrid, diff, diff * c.category.ratio, pct, keys);
+        double keys = netPerLow(prices, c, Basis.KEYS, mode, taxPercent, umberShare);
+        return new CraftComparison(low, high, diff, diff * c.category.ratio, pct, keys);
     }
 }

@@ -205,7 +205,8 @@ public final class SuggestCommands {
 
     private static int overview(FabricClientCommandSource src) {
         java.util.List<String> tags = new java.util.ArrayList<>();
-        for (Commodity c : Commodity.of(dev.gemtracker.data.Category.DWARVEN_METALS)) {
+        for (Commodity c : Commodity.real()) {
+            if (c.category != dev.gemtracker.data.Category.DWARVEN_METALS) continue;
             tags.add(c.tag(Tier.LOW));
             tags.add(c.tag(Tier.HIGH));
             if (c.hasKey()) tags.add(c.keyTag());
@@ -263,7 +264,7 @@ public final class SuggestCommands {
 
     /** Current snapshot prices if the HUD already tracks this item. */
     private static double[] livePrices(String tag) {
-        for (Commodity c : Commodity.values()) {
+        for (Commodity c : Commodity.real()) {
             for (Tier t : Tier.values()) {
                 if (c.tag(t).equals(tag)) {
                     BazaarPrice p = GemTrackerClient.prices().get(c, t);

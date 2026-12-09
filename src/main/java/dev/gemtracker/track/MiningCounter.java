@@ -1,14 +1,25 @@
 package dev.gemtracker.track;
 
 import dev.gemtracker.GemTrackerClient;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import dev.gemtracker.data.Category;
 import dev.gemtracker.data.Commodity;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.HitResult;
 
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Map;
 
@@ -31,8 +42,21 @@ public final class MiningCounter {
     private static final long RESTORE_WINDOW_MS = 5_000;
     private static final long MAX_TICK_STEP_MS = 250;
 
+    private static final Path PATH = FabricLoader.getInstance().getConfigDir().resolve("gemtracker-rates.json");
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final long SAVE_INTERVAL_MS = 30_000;
+
+    /** Lifetime totals in lower-tier units. Saved to disk and only cleared by {@link #reset()}. */
     private static final Map<Commodity, Double> totals = new EnumMap<>(Commodity.class);
-    private static long activeMillis;
+    /** Lifetime mining time per category, so gems and metals each get their own per-hour rate. */
+    private static final Map<Category, Long> activeByCategory = new EnumMap<>(Category.class);
+    /** Mining time not yet assigned to a category (before the first drop of a session). */
+    private static long pendingMillis;
+    private static Category currentCategory;
+    /** Items collected since the game started: only these get a line on the HUD. */
+    private static final EnumSet<Commodity> seen = EnumSet.noneOf(Commodity.class);
+    private static boolean dirty;
+    private static long lastSave;
     private static long lastActivity = Long.MIN_VALUE;
     private static long lastTick;
     private static boolean inShaft;
@@ -66,6 +90,15 @@ public final class MiningCounter {
             return false;
         }
         totals.merge(c, units, Double::sum);
+        seen.add(c);
+        dirty = true;
+        if (currentCategory != c.category) {
+            currentCategory = c.category;
+        }
+        if (pendingMillis > 0) {
+            activeByCategory.merge(currentCategory, pendingMillis, Long::sum);
+            pendingMillis = 0;
+        }
         debug(source + ": +" + Math.round(units * 100) / 100.0 + " " + c);
         return true;
     }
@@ -93,7 +126,7 @@ public final class MiningCounter {
         boolean countable = mc.gui.screen() == null; // chests/menus move items around: don't count those
         if (invReady && countable) {
             boolean any = false;
-            for (Commodity c : Commodity.values()) {
+            for (Commodity c : Commodity.real()) {
                 double d = cur.getOrDefault(c, 0.0) - invLast.getOrDefault(c, 0.0);
                 if (Math.abs(d) < 1e-9) continue;
                 if (d < 0) {
@@ -132,7 +165,12 @@ public final class MiningCounter {
                 && mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.BLOCK;
         if (mining) touch();
 
-        if (isActive(now)) activeMillis += step;
+        if (isActive(now)) {
+            if (currentCategory == null) pendingMillis += step;
+            else activeByCategory.merge(currentCategory, step, Long::sum);
+            dirty = true;
+        }
+        if (dirty && now - lastSave > SAVE_INTERVAL_MS) save();
     }
 
     private static void touch() {
@@ -174,16 +212,39 @@ public final class MiningCounter {
         return inShaft;
     }
 
-    /** Lower-tier units per hour for one commodity, or 0 if none were collected yet. */
+    /**
+     * Lower-tier units per hour for one commodity: its lifetime total over the time you spent mining
+     * its category (Hybrid = Umber + Tungsten). 0 if none were ever collected.
+     */
     public static double ratePerHour(Commodity c) {
+        if (c.isHybrid()) return ratePerHour(Commodity.UMBER) + ratePerHour(Commodity.TUNGSTEN);
         double total = totals.getOrDefault(c, 0.0);
         if (total <= 0) return 0;
-        double hours = Math.max(activeMillis, MIN_WINDOW_MS) / 3_600_000.0;
-        return total / hours;
+        long millis = activeByCategory.getOrDefault(c.category, 0L);
+        if (c.category == currentCategory) millis += pendingMillis;
+        return total / (Math.max(millis, MIN_WINDOW_MS) / 3_600_000.0);
     }
 
+    /** Units per hour measured over all your mining time (gems and metals together): for the money line. */
+    public static double overallRatePerHour(Commodity c) {
+        double total = totals.getOrDefault(c, 0.0);
+        if (total <= 0) return 0;
+        long millis = pendingMillis;
+        for (long m : activeByCategory.values()) millis += m;
+        return total / (Math.max(millis, MIN_WINDOW_MS) / 3_600_000.0);
+    }
+
+    /** Whether this item has been collected since the game started (so it earns a HUD line). */
     public static boolean hasData(Commodity c) {
-        return totals.getOrDefault(c, 0.0) > 0;
+        if (c.isHybrid()) return hasData(Commodity.UMBER) && hasData(Commodity.TUNGSTEN);
+        return seen.contains(c) && totals.getOrDefault(c, 0.0) > 0;
+    }
+
+    /** Umber's share (0–1) of everything Umber + Tungsten you ever collected, or NaN if one is missing. */
+    public static double umberShare() {
+        double u = totals.getOrDefault(Commodity.UMBER, 0.0);
+        double t = totals.getOrDefault(Commodity.TUNGSTEN, 0.0);
+        return u > 0 && t > 0 ? u / (u + t) : Double.NaN;
     }
 
     public static double total(Commodity c) {
@@ -191,14 +252,68 @@ public final class MiningCounter {
     }
 
     public static long activeSeconds() {
-        return activeMillis / 1000;
+        long millis = pendingMillis;
+        for (long m : activeByCategory.values()) millis += m;
+        return millis / 1000;
     }
 
+    /** Forget every average (e.g. after a gear upgrade). */
     public static void reset() {
         totals.clear();
-        activeMillis = 0;
+        activeByCategory.clear();
+        seen.clear();
+        pendingMillis = 0;
+        currentCategory = null;
         lastActivity = Long.MIN_VALUE;
         invMissing.clear();
+        save();
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Persistence: the averages survive restarts and only /resetrates clears them
+    // ---------------------------------------------------------------------------------------------
+
+    private static final class Saved {
+        Map<String, Double> totals = new java.util.HashMap<>();
+        Map<String, Long> activeMillis = new java.util.HashMap<>();
+    }
+
+    public static void load() {
+        if (!Files.exists(PATH)) return;
+        try (Reader reader = Files.newBufferedReader(PATH)) {
+            Saved saved = GSON.fromJson(reader, Saved.class);
+            if (saved == null) return;
+            for (Commodity c : Commodity.real()) {
+                Double v = saved.totals == null ? null : saved.totals.get(c.name());
+                if (v != null && v > 0 && Double.isFinite(v)) totals.put(c, v);
+            }
+            for (Category cat : Category.values()) {
+                Long v = saved.activeMillis == null ? null : saved.activeMillis.get(cat.name());
+                if (v != null && v > 0) activeByCategory.put(cat, v);
+            }
+        } catch (Exception e) {
+            GemTrackerClient.LOGGER.error("[Price Comparison] Could not read {}", PATH, e);
+        }
+    }
+
+    public static void save() {
+        dirty = false;
+        lastSave = System.currentTimeMillis();
+        Saved saved = new Saved();
+        totals.forEach((c, v) -> saved.totals.put(c.name(), v));
+        activeByCategory.forEach((c, v) -> saved.activeMillis.put(c.name(), v));
+        long pending = pendingMillis;
+        if (pending > 0 && currentCategory != null) saved.activeMillis.merge(currentCategory.name(), pending, Long::sum);
+        try {
+            Files.createDirectories(PATH.getParent());
+            Path tmp = PATH.resolveSibling(PATH.getFileName() + ".tmp");
+            try (Writer writer = Files.newBufferedWriter(tmp)) {
+                GSON.toJson(saved, writer);
+            }
+            Files.move(tmp, PATH, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            GemTrackerClient.LOGGER.error("[Price Comparison] Could not save {}", PATH, e);
+        }
     }
 
     // ---------------------------------------------------------------------------------------------

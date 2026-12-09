@@ -30,7 +30,9 @@ public enum Commodity {
     UMBER(Category.DWARVEN_METALS, "Umber", 0xFFD08A4E, "ENCHANTED_UMBER", "REFINED_UMBER",
             "ewogICJ0aW1lc3RhbXAiIDogMTcwODkxOTkwOTI3NiwKICAicHJvZmlsZUlkIiA6ICJkNWMyZjNmZWY2NjM0ZDk4OGFmMmJjMDkwNGEzMzAzNSIsCiAgInByb2ZpbGVOYW1lIiA6ICJCTU1HQSIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8yZGZhNTMxYjE4YWU4MjI3NzAwZGQyNDY0OTg3ZDcyYWFhYzE2MGRkNGE2YzRmMzAwNjdmMmU1ZjFmMjEwMWU5IgogICAgfQogIH0KfQ=="),
     TUNGSTEN(Category.DWARVEN_METALS, "Tungsten", 0xFFB9C7DB, "ENCHANTED_TUNGSTEN", "REFINED_TUNGSTEN",
-            "ewogICJ0aW1lc3RhbXAiIDogMTcwODkxNDY2MjE1NCwKICAicHJvZmlsZUlkIiA6ICJlNzhjY2YyNjMxZTY0MjJkOGY1YzE3ZTliZGQ3N2RjOCIsCiAgInByb2ZpbGVOYW1lIiA6ICJEQU5JRUwxOTB5IiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlLzJhNDQxY2IxOTQxZDMyYWQ3ZGQyNTVlMDU3ZjJkZDM1Mjk5MDQ2Y2FhYTU0NGJlOTY4ZTBiNzRkNjlmNzE5OWQiCiAgICB9CiAgfQp9");
+            "ewogICJ0aW1lc3RhbXAiIDogMTcwODkxNDY2MjE1NCwKICAicHJvZmlsZUlkIiA6ICJlNzhjY2YyNjMxZTY0MjJkOGY1YzE3ZTliZGQ3N2RjOCIsCiAgInByb2ZpbGVOYW1lIiA6ICJEQU5JRUwxOTB5IiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlLzJhNDQxY2IxOTQxZDMyYWQ3ZGQyNTVlMDU3ZjJkZDM1Mjk5MDQ2Y2FhYTU0NGJlOTY4ZTBiNzRkNjlmNzE5OWQiCiAgICB9CiAgfQp9"),
+    /** Not a real item: Umber and Tungsten mined in your actual (or chosen) ratio, priced as a blend of both. */
+    HYBRID(Category.DWARVEN_METALS, "Hybrid", 0xFFE3B778, null, null, null);
 
     public final Category category;
     public final String displayName;
@@ -62,7 +64,17 @@ public enum Commodity {
 
     /** Only the Dwarven metals have a corpse key (UMBER_KEY, TUNGSTEN_KEY). */
     public boolean hasKey() {
-        return category == Category.DWARVEN_METALS;
+        return category == Category.DWARVEN_METALS && !isHybrid();
+    }
+
+    /** The blended Umber + Tungsten entry: it has no Bazaar products of its own. */
+    public boolean isHybrid() {
+        return this == HYBRID;
+    }
+
+    /** Every commodity that is an actual SkyBlock item (everything except Hybrid). */
+    public static List<Commodity> real() {
+        return java.util.Arrays.stream(values()).filter(c -> !c.isHybrid()).toList();
     }
 
     public String keyTag() {
@@ -75,7 +87,9 @@ public enum Commodity {
 
     /** Lazily built (must be created on the render thread, after registries are bootstrapped). */
     public ItemStack icon() {
-        if (icon == null) {
+        if (icon == null && isHybrid()) {
+            icon = new ItemStack(Items.IRON_INGOT);
+        } else if (icon == null) {
             // Stable per-item UUID so the skin cache treats each head as the same "player" every frame.
             UUID id = UUID.nameUUIDFromBytes(("gemtracker:" + name()).getBytes(StandardCharsets.UTF_8));
             PropertyMap properties = new PropertyMap(

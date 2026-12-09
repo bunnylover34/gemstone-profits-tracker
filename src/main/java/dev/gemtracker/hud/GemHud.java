@@ -105,34 +105,37 @@ public final class GemHud {
         Category category = cfg.category;
         Basis basis = cfg.basis.supports(category) ? cfg.basis : Basis.LOW;
         PriceMode mode = cfg.priceMode;
-        int split = cfg.hybridSplit;
+        double share = cfg.umberShare();
         PriceMode otherMode = mode == PriceMode.INSTA_SELL ? PriceMode.SELL_OFFER : PriceMode.INSTA_SELL;
 
         lines.add(new Line(null, text(category.title + " Price Comparison", TITLE).withStyle(s -> s.withBold(true)), null, 0));
         lines.add(new Line(null,
-                text("Basis ", LABEL).append(bracket(basis.label(category, split)))
+                text("Basis ", LABEL).append(bracket(basis.label(category)))
                         .append(text("  Price ", LABEL)).append(bracket(mode.displayName)),
                 null, 0));
 
-        ProfitCalculator.Ranking ranking = ProfitCalculator.rank(prices, category, basis, mode, cfg.taxPercent, split);
+        ProfitCalculator.Ranking ranking = ProfitCalculator.rank(prices, category, basis, mode, cfg.taxPercent, share);
         ProfitCalculator.Entry best = ranking.best();
         int rank = 1;
         for (ProfitCalculator.Entry entry : ranking.entries()) {
             Commodity item = entry.item();
             boolean isBest = best != null && best.item() == item;
             MutableComponent name = text(rank + ". ", DIM).append(text(item.displayName, item.argb));
+            if (item.isHybrid()) {
+                name.append(text(" " + Math.round(share * 100) + "/" + Math.round((1 - share) * 100), DIM));
+            }
             Component value = text(NumberFormatter.coins(entry.netPerLow(), cfg), isBest ? GOOD : VALUE);
             lines.add(new Line(item.icon(), name, value, 0));
 
             if (!cfg.compact) {
                 // Other price mode for the current basis, then the other two bases at the current price mode.
-                double otherModeValue = ProfitCalculator.netPerLow(prices, item, basis, otherMode, cfg.taxPercent, split);
+                double otherModeValue = ProfitCalculator.netPerLow(prices, item, basis, otherMode, cfg.taxPercent, share);
                 MutableComponent detail = text(otherMode == PriceMode.SELL_OFFER ? "Offer " : "Insta ", DIM)
                         .append(text(NumberFormatter.coins(otherModeValue, cfg), LABEL));
                 for (Basis other : Basis.values()) {
                     if (other == basis || !other.supports(category)) continue;
-                    double v = ProfitCalculator.netPerLow(prices, item, other, mode, cfg.taxPercent, split);
-                    detail.append(text("  " + other.shortLabel(category, split) + " ", DIM))
+                    double v = ProfitCalculator.netPerLow(prices, item, other, mode, cfg.taxPercent, share);
+                    detail.append(text("  " + other.shortLabel(category) + " ", DIM))
                             .append(text(NumberFormatter.coins(v, cfg), LABEL));
                 }
                 lines.add(new Line(null, detail, null, ICON_SIZE + ICON_GAP));

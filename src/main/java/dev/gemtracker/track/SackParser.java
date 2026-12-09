@@ -66,7 +66,7 @@ public final class SackParser {
     public static Match match(String rawName) {
         String name = rawName.replaceAll("\\(.*?\\)", "").strip().toLowerCase(Locale.ROOT);
         name = name.replaceAll("\\s+gemstone$", "").replaceAll("\\s+gem$", "");
-        for (Commodity c : Commodity.values()) {
+        for (Commodity c : Commodity.real()) {
             String base = c.displayName.toLowerCase(Locale.ROOT);
             if (c.category == Category.DWARVEN_METALS) {
                 if (name.equals(base)) return new Match(c, 1.0 / c.category.ratio);

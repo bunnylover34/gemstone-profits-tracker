@@ -111,7 +111,7 @@ public final class SettingsScreen extends Screen {
                     cfg.fixBasis();
                     this.rebuildWidgets(); // the Basis choices depend on the category
                 }));
-        add(CycleButton.builder((Basis b) -> Component.literal(b.label(cfg.category, cfg.hybridSplit)), cfg.basis)
+        add(CycleButton.builder((Basis b) -> Component.literal(b.label(cfg.category)), cfg.basis)
                 .withValues(Basis.available(cfg.category))
                 .create(x(false), y(3), colW(), BUTTON_H, Component.literal("Basis"), (b, v) -> cfg.basis = v));
 
@@ -120,14 +120,17 @@ public final class SettingsScreen extends Screen {
                 .create(x(true), y(0), colW(), BUTTON_H, Component.literal("Price"), (b, v) -> cfg.priceMode = v));
         add(CycleButton.booleanBuilder(Component.literal("Compact"), Component.literal("Detailed"), cfg.compact)
                 .create(x(true), y(1), colW(), BUTTON_H, Component.literal("Layout"), (b, v) -> cfg.compact = v));
-        List<Integer> splits = new ArrayList<>();
-        for (int i = 0; i <= 100; i += 10) splits.add(i);
-        if (!splits.contains(cfg.hybridSplit)) splits.add(cfg.hybridSplit);
-        add(CycleButton.builder((Integer v) -> Component.literal(v + "% upper"), cfg.hybridSplit)
-                .withValues(splits)
-                .create(x(true), y(2), colW(), BUTTON_H, Component.literal("Hybrid split"), (b, v) -> {
-                    cfg.hybridSplit = v;
-                    this.rebuildWidgets();
+        // Hybrid metal: -1 = Auto (your measured Umber/Tungsten split), else a fixed Umber share.
+        List<Integer> mixes = new ArrayList<>();
+        mixes.add(-1);
+        for (int i = 0; i <= 100; i += 10) mixes.add(i);
+        int current = cfg.hybridAuto ? -1 : cfg.hybridUmber;
+        if (!mixes.contains(current)) mixes.add(current);
+        add(CycleButton.builder((Integer v) -> Component.literal(v < 0 ? "Auto" : v + "% Umber"), current)
+                .withValues(mixes)
+                .create(x(true), y(2), colW(), BUTTON_H, Component.literal("Hybrid mix"), (b, v) -> {
+                    cfg.hybridAuto = v < 0;
+                    if (v >= 0) cfg.hybridUmber = v;
                 }));
     }
 

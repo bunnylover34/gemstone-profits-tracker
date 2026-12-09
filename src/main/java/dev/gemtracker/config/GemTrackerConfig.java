@@ -60,8 +60,10 @@ public final class GemTrackerConfig {
     public Category category = Category.MF_GEMS;
     public Basis basis = Basis.LOW;
 
-    /** Hybrid basis: percentage of lower-tier units converted to the upper tier (rest sold as-is). 0–100. */
-    public int hybridSplit = 50;
+    /** Hybrid metal: Umber share (0–100) used when {@link #hybridAuto} is off or there is no mining data yet. */
+    public int hybridUmber = 50;
+    /** Hybrid metal: use the Umber/Tungsten split you actually mine (from the counter) when it is known. */
+    public boolean hybridAuto = true;
 
     public PriceMode priceMode = PriceMode.INSTA_SELL;
     public boolean compact = false;
@@ -105,6 +107,32 @@ public final class GemTrackerConfig {
         }
     }
 
+    /** Umber's share (0–1) of the Hybrid metal: your measured split if known and enabled, else the chosen one. */
+    public double umberShare() {
+        if (hybridAuto) {
+            double measured = dev.gemtracker.track.MiningCounter.umberShare();
+            if (!Double.isNaN(measured)) return measured;
+        }
+        return hybridUmber / 100.0;
+    }
+
+    /** "Auto" or "60% Umber". */
+    public String hybridLabel() {
+        return hybridAuto ? "Auto" : hybridUmber + "% Umber";
+    }
+
+    /** Auto → 0% → 10% … → 100% → Auto. */
+    public void cycleHybrid() {
+        if (hybridAuto) {
+            hybridAuto = false;
+            hybridUmber = 0;
+        } else if (hybridUmber >= 100) {
+            hybridAuto = true;
+        } else {
+            hybridUmber = Math.min(100, (hybridUmber / 10 + 1) * 10);
+        }
+    }
+
     /** Keys exist for metals only: fall back to the lower tier when the category has none. */
     public void fixBasis() {
         if (basis != null && category != null && !basis.supports(category)) basis = Basis.LOW;
@@ -128,7 +156,7 @@ public final class GemTrackerConfig {
         if (counterVisibility == null) counterVisibility = Visibility.ALWAYS;
         if (basis == null) basis = Basis.LOW;
         fixBasis();
-        hybridSplit = Math.clamp(hybridSplit, 0, 100);
+        hybridUmber = Math.clamp(hybridUmber, 0, 100);
         if (priceMode == null) priceMode = PriceMode.INSTA_SELL;
         decimals = Math.clamp(decimals, 0, 2);
         if (!(taxPercent >= 0 && taxPercent < 100)) taxPercent = 1.25;

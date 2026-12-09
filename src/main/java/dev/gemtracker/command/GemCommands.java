@@ -36,7 +36,8 @@ import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
  *   <li>{@code /tracker counter <toggle|reset|debug|show>} – the items-per-hour counter</li>
  *   <li>{@code /tracker show <inventory|menus|always>} – where the HUD appears (default: inventory)</li>
  *   <li>{@code /tracker category <gems|metals>} – switch MF Gems / Dwarven Metals</li>
- *   <li>{@code /tracker split <0-100>} – hybrid split: % converted to the upper tier (default 50)</li>
+ *   <li>{@code /tracker hybrid <auto|0-100>} – Umber share of the Hybrid metal (default: your measured split)</li>
+ *   <li>{@code /resetrates} – clear the saved per-hour averages</li>
  *   <li>{@code /tracker tax <percent>} – set the Bazaar tax (default 1.25)</li>
  *   <li>{@code /compare [gems|metals]} – lower vs upper tier breakdown in chat</li>
  * </ul>
@@ -102,7 +103,7 @@ public final class GemCommands {
                         }))
                         .then(literal("reset").executes(ctx -> {
                             dev.gemtracker.track.MiningCounter.reset();
-                            ctx.getSource().sendFeedback(prefix().append(Component.literal("Counter reset.").withStyle(ChatFormatting.GRAY)));
+                            ctx.getSource().sendFeedback(prefix().append(Component.literal("Saved averages cleared (same as /resetrates).").withStyle(ChatFormatting.GRAY)));
                             return 1;
                         }))
                         .then(literal("debug").executes(ctx -> {
@@ -118,14 +119,24 @@ public final class GemCommands {
                 .then(literal("category")
                         .then(literal("gems").executes(ctx -> setCategory(ctx.getSource(), Category.MF_GEMS)))
                         .then(literal("metals").executes(ctx -> setCategory(ctx.getSource(), Category.DWARVEN_METALS))))
-                .then(literal("split").then(argument("percent", IntegerArgumentType.integer(0, 100)).executes(ctx -> {
-                    GemTrackerConfig cfg = GemTrackerClient.config();
-                    cfg.hybridSplit = IntegerArgumentType.getInteger(ctx, "percent");
-                    cfg.save();
-                    ctx.getSource().sendFeedback(prefix().append(Component.literal("Hybrid split: " + (100 - cfg.hybridSplit)
-                            + "% sold as-is / " + cfg.hybridSplit + "% converted to the upper tier.").withStyle(ChatFormatting.GRAY)));
-                    return 1;
-                })))
+                .then(literal("hybrid")
+                        .then(literal("auto").executes(ctx -> {
+                            GemTrackerConfig cfg = GemTrackerClient.config();
+                            cfg.hybridAuto = true;
+                            cfg.save();
+                            ctx.getSource().sendFeedback(prefix().append(Component.literal("Hybrid now follows the Umber/Tungsten split you actually mine.")
+                                    .withStyle(ChatFormatting.GRAY)));
+                            return 1;
+                        }))
+                        .then(argument("umberPercent", IntegerArgumentType.integer(0, 100)).executes(ctx -> {
+                            GemTrackerConfig cfg = GemTrackerClient.config();
+                            cfg.hybridAuto = false;
+                            cfg.hybridUmber = IntegerArgumentType.getInteger(ctx, "umberPercent");
+                            cfg.save();
+                            ctx.getSource().sendFeedback(prefix().append(Component.literal("Hybrid is fixed at " + cfg.hybridUmber + "% Umber / "
+                                    + (100 - cfg.hybridUmber) + "% Tungsten.").withStyle(ChatFormatting.GRAY)));
+                            return 1;
+                        })))
                 .then(literal("tax").then(argument("percent", DoubleArgumentType.doubleArg(0, 10)).executes(ctx -> {
                     GemTrackerConfig cfg = GemTrackerClient.config();
                     cfg.taxPercent = DoubleArgumentType.getDouble(ctx, "percent");
@@ -134,6 +145,13 @@ public final class GemCommands {
                             .withStyle(ChatFormatting.GRAY)));
                     return 1;
                 }))));
+
+        dispatcher.register(literal("resetrates").executes(ctx -> {
+            dev.gemtracker.track.MiningCounter.reset();
+            ctx.getSource().sendFeedback(prefix().append(Component.literal(
+                    "Saved averages cleared. Rates start fresh from your next drop.").withStyle(ChatFormatting.GRAY)));
+            return 1;
+        }));
 
         dispatcher.register(literal("compare")
                 .executes(ctx -> {
@@ -234,26 +252,27 @@ public final class GemCommands {
         src.sendFeedback(Component.literal("▬▬ " + category.title + " Price Comparison ▬▬").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
         src.sendFeedback(Component.literal(" Net coins per " + category.lowName + " after ").withStyle(ChatFormatting.GRAY)
                 .append(Component.literal(NumberFormatter.fullFormat(cfg.taxPercent, 3) + "%").withStyle(ChatFormatting.WHITE))
-                .append(Component.literal(" tax · hybrid = " + cfg.hybridSplit + "% " + category.highName
+                .append(Component.literal(" tax" + (category == Category.DWARVEN_METALS
+                        ? " · Hybrid = " + Math.round(cfg.umberShare() * 100) + "% Umber / " + Math.round((1 - cfg.umberShare()) * 100) + "% Tungsten" : "")
                         + " · hover for details").withStyle(ChatFormatting.GRAY)));
 
         for (Commodity item : category.commodities()) {
             src.sendFeedback(Component.literal(item.displayName).withColor(item.argb & 0xFFFFFF).withStyle(ChatFormatting.BOLD)
-                    .append(Component.literal("  " + category.lowName + " vs " + category.highPerLow() + (item.hasKey() ? " vs Keys" : "")).withStyle(ChatFormatting.DARK_GRAY)));
+                    .append(Component.literal("  " + category.lowName + " vs " + category.highPerLow() + (category == Category.DWARVEN_METALS ? " vs Keys" : "")).withStyle(ChatFormatting.DARK_GRAY)));
             for (PriceMode mode : PriceMode.values()) {
                 src.sendFeedback(comparisonLine(item, mode, prices, cfg));
             }
         }
 
         for (PriceMode mode : PriceMode.values()) {
-            ProfitCalculator.Ranking r = ProfitCalculator.rankBestRoute(prices, category, mode, cfg.taxPercent);
+            ProfitCalculator.Ranking r = ProfitCalculator.rankBestRoute(prices, category, mode, cfg.taxPercent, cfg.umberShare());
             ProfitCalculator.Entry best = r.best();
             if (best == null) continue;
             MutableComponent line = Component.literal("Best (" + (mode == PriceMode.INSTA_SELL ? "Insta" : "Offer") + "): ").withStyle(ChatFormatting.YELLOW)
                     .append(Component.literal(best.item().displayName).withColor(best.item().argb & 0xFFFFFF))
                     .append(Component.literal(" " + NumberFormatter.coins(best.netPerLow(), cfg) + "/" + category.lowShort).withStyle(ChatFormatting.GOLD));
             if (!Double.isNaN(r.leadCoins())) {
-                Commodity runnerUp = r.entries().get(1).item();
+                Commodity runnerUp = r.runnerUp();
                 line.append(Component.literal(" " + NumberFormatter.signedCoins(r.leadCoins(), cfg)
                                 + " (" + NumberFormatter.percent(r.leadPercent()) + ")").withStyle(ChatFormatting.GREEN))
                         .append(Component.literal(" over ").withStyle(ChatFormatting.GRAY))
@@ -265,8 +284,8 @@ public final class GemCommands {
 
     private static Component comparisonLine(Commodity item, PriceMode mode, PriceFetcher prices, GemTrackerConfig cfg) {
         Category category = item.category;
-        CraftComparison c = ProfitCalculator.compare(prices, item, mode, cfg.taxPercent, cfg.hybridSplit);
-        boolean withKeys = item.hasKey();
+        CraftComparison c = ProfitCalculator.compare(prices, item, mode, cfg.taxPercent, cfg.umberShare());
+        boolean withKeys = category == Category.DWARVEN_METALS;
         MutableComponent line = Component.literal(mode == PriceMode.INSTA_SELL ? " Insta " : " Offer ").withStyle(ChatFormatting.GRAY)
                 .append(Component.literal(NumberFormatter.coins(c.low(), cfg)).withStyle(ChatFormatting.GOLD))
                 .append(Component.literal(" vs ").withStyle(ChatFormatting.DARK_GRAY))
@@ -298,14 +317,17 @@ public final class GemCommands {
                 .append(Component.literal(category.lowName + " direct: " + NumberFormatter.coins(c.low(), cfg) + " each\n"))
                 .append(Component.literal(category.highName + " ÷ " + category.ratio + ": " + NumberFormatter.coins(c.high(), cfg) + " per " + category.lowName + "\n"));
         if (withKeys) {
-            BazaarPrice key = prices.get(item.keyTag());
+            BazaarPrice key = item.hasKey() ? prices.get(item.keyTag()) : null;
             BazaarPrice handle = prices.get(Commodity.HANDLE_TAG);
             hover.append(Component.literal("Keys: " + (c.hasKeys() ? NumberFormatter.coins(c.keys(), cfg) : "no data") + " per " + category.lowName
                     + "\n  (" + (key == null ? "?" : NumberFormatter.coins(key.get(mode), cfg)) + " per key after tax, minus a "
                     + (handle == null ? "?" : NumberFormatter.coins(handle.buyPrice(), cfg)) + " Bejeweled Handle, ÷ "
                     + Commodity.KEY_ENCHANTED + " " + category.lowName + ")\n"));
         }
-        hover.append(Component.literal("Hybrid " + (100 - cfg.hybridSplit) + "/" + cfg.hybridSplit + ": " + NumberFormatter.coins(c.hybrid(), cfg) + " per " + category.lowName + "\n"));
+        if (item.isHybrid()) {
+            hover.append(Component.literal("Blend of Umber and Tungsten at " + Math.round(cfg.umberShare() * 100) + "% / "
+                    + Math.round((1 - cfg.umberShare()) * 100) + "%\n"));
+        }
         hover.append(Component.literal("Best over next: " + NumberFormatter.signedCoins(lead, cfg) + " per " + category.lowName));
 
         String verdict;
@@ -316,6 +338,6 @@ public final class GemCommands {
             verdict = best.name() + " " + NumberFormatter.signedCoins(lead, cfg) + " (" + NumberFormatter.percent(pct) + ")";
         }
         line.append(Component.literal(verdict).withStyle(s -> s.withColor(color).withHoverEvent(new HoverEvent.ShowText(hover))));
-        return line.append(Component.literal("  Hybrid " + NumberFormatter.coins(c.hybrid(), cfg)).withStyle(ChatFormatting.DARK_GRAY));
+        return line;
     }
 }

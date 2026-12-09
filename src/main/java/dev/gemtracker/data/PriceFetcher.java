@@ -84,10 +84,10 @@ public final class PriceFetcher {
     /** Every product the mod prices: both tiers of each item, the metal keys and the key handle. */
     private static List<String> allTags() {
         List<String> tags = new ArrayList<>();
-        for (Commodity item : Commodity.values()) {
+        for (Commodity item : Commodity.real()) {
             for (Tier tier : Tier.values()) tags.add(item.tag(tier));
         }
-        for (Commodity item : Commodity.values()) {
+        for (Commodity item : Commodity.real()) {
             if (item.hasKey()) tags.add(item.keyTag());
         }
         tags.add(Commodity.HANDLE_TAG);

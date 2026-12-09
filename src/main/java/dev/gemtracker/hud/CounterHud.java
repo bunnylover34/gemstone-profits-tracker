@@ -58,9 +58,15 @@ public final class CounterHud {
         return GemHud.build(font, lines);
     }
 
+    /** "[icon] 12.3k Ench Umber/h 62%": the percentage is each metal's share of your Umber + Tungsten. */
     private static GemHud.Line line(Commodity c, double perHour, GemTrackerConfig cfg) {
         MutableComponent left = text(NumberFormatter.shortFormat(perHour, cfg.decimals) + " ", GemHud.VALUE)
                 .append(text(c.category.lowShort + " " + c.displayName + "/h", c.argb));
+        double umber = MiningCounter.umberShare();
+        if ((c == Commodity.UMBER || c == Commodity.TUNGSTEN) && MiningCounter.hasData(Commodity.HYBRID) && !Double.isNaN(umber)) {
+            double share = c == Commodity.UMBER ? umber : 1.0 - umber;
+            left.append(text(" " + Math.round(share * 100) + "%", GemHud.LABEL));
+        }
         return new GemHud.Line(c.icon(), left, null, 0);
     }
 

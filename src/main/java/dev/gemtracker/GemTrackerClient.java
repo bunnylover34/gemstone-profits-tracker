@@ -36,6 +36,7 @@ public final class GemTrackerClient implements ClientModInitializer {
     public void onInitializeClient() {
         config = GemTrackerConfig.load();
         SuggestCommands.init();
+        MiningCounter.load();
 
         // Draw just below the chat layer: above the vanilla HUD, but open chat stays readable.
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
@@ -78,6 +79,7 @@ public final class GemTrackerClient implements ClientModInitializer {
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
             config.save();
+            MiningCounter.save();
             PRICES.shutdown();
             SuggestCommands.shutdown();
         });
