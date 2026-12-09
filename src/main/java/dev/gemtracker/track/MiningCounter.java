@@ -74,7 +74,7 @@ public final class MiningCounter {
         if (overlay) return;
         Map<Commodity, Double> added = SackParser.parse(message);
         if (SackParser.isSackMessage(message.getString())) {
-            debug("sack message -> " + (added.isEmpty() ? "no tracked items" : added));
+            debug("sack message -> " + (added.isEmpty() ? "no tracked items (net zero)" : "net " + added));
         }
         if (added.isEmpty()) return;
         boolean any = false;

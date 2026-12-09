@@ -97,6 +97,8 @@ right = 3. Java copies these values into the compiled classes.
   time). Use `/resetrates` after a gear upgrade. Lines only appear once you have collected that item in the
   current session. Umber and Tungsten lines show your split, `12.3k Ench Umber/h 62%`, plus a Hybrid line
   with both combined; MF gems show as `Fine <Gem>/h` when mined.
+- **Auto-compactors:** sack messages are read as a net change (added minus removed), so raw Umber that a
+  compactor turns into Enchanted isn't counted twice. `/tracker counter debug` prints the net per message.
 - **Money per hour:** a plain white `<coins>/h` line (no title, no icon) that turns the counter's rates
   into coins. Choose the value form (*Enchanted*, *Refined* or *Keys*) and the price (*Sell Offer* or
   *Insta-Sell*) in settings or with `/tracker money form <enchanted|refined|keys>`,
